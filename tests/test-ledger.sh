@@ -289,6 +289,20 @@ check "adopted paragraph is the body"       "$(field_by_code "$MVA" MV1 summary)
 check "fence after an adopted paragraph stays off" "$(json_by_code "$MVA" MV1 block)" '"<absent>"'
 check "fence after wrapped lines attaches"  "$(json_by_code "$MVA" MV2 block)" '"gh pr merge 1"'
 
+# 3a1e. a numbered list directly under an MV line is its click steps, one per
+# summary line, a wrapped step joins its item, and blank lines between items
+# are allowed; a list after prose, a "1)" item, and a list under a non-MV code
+# stay off the record.
+: > "$DATA/.active-sess-mvsteps"
+run "$(payload $'Steps.\n\nMV1 - **Restart each session** - the conversation reopens\n1. Type `/exit` and press Enter.\n\n2. Run `claude --continue` in the\n   same folder.\n\nAfter the list.\n\nMV2 - **Approve the plugin**\n1. Open Settings.\n2. Click Approve.\n\nMV3 - **Sign in** - the home page shows\n\nProse between.\n\n1. not MV3s step\n\nMV4 - **Open it** - it opens\n1) not a step form\n\nF96 - **a finding** - with a list\n1. not a step' "sess-mvsteps" "/home/x/pos")"
+MVS="$LEDGER/home-x-pos/sess-mvsteps.jsonl"
+check "steps join the body, one per line" "$(json_by_code "$MVS" MV1 summary)" '"the conversation reopens\n1. Type `/exit` and press Enter.\n2. Run `claude --continue` in the same folder."'
+check "a bodyless line takes its steps"   "$(json_by_code "$MVS" MV2 summary)" '"1. Open Settings.\n2. Click Approve."'
+check "a list after prose stays off"      "$(field_by_code "$MVS" MV3 summary)" "the home page shows"
+check "a 1) item stays off"               "$(field_by_code "$MVS" MV4 summary)" "it opens"
+check "a non-MV list stays off"           "$(field_by_code "$MVS" F96 summary)" "with a list"
+check "a step list takes no block"        "$(json_by_code "$MVS" MV1 block)" '"<absent>"'
+
 # 3a1d. the block keeps its bytes: a line separator inside an argument, and
 # blank lines at the fence's edges, survive; a shorter fence inside a longer
 # one is part of the block.

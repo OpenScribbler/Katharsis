@@ -388,22 +388,28 @@ for l in p.split("\n"):
 # --- r19, r20: a user step the drawer card cannot carry out ----------------------
 # An MV line is read from its drawer card, away from the reply. Run over the ledger's
 # 98 MV entries from 2026-10-01 to 2026-11-09, r19 matched 16 and r20 matched 7.
-# r19 is an MV paragraph with no code span, no URL, no numbered steps
-# ("1) ... 2) ..."), and no fenced block attached to it: one with nothing but
-# blank lines between it and the MV line or the lines that wrap under it, the
-# same rule ledger-stop.sh uses to attach a block to the entry. A fence after a
+# r19 is an MV paragraph with no code span, no URL, and no fenced block or
+# "1." list attached to it: one with nothing but blank lines between it and
+# the MV line or the lines that wrap under it, the same rule ledger-stop.sh
+# uses to attach a block or click steps to the entry. A fence after a
 # separate paragraph is not the step's. The MV line may be bold, italic, or
 # bare, as the ledger reads it. r20 is a body that points anywhere, its own block
 # included ("the commands below"), since the style forbids every pointer and the
 # card shows the block without one. Both capture to replies.jsonl and never hold:
 # a one-action step with no command ("reply in the other pane") is a fair r19 hit,
-# so the count is a measure rather than a defect list. Steps written as a list
-# under the line are an r19 hit too, because the ledger closes the entry at the
-# first list item and the steps never reach the card.
+# so the count is a measure rather than a defect list. Steps packed inline
+# ("1) ...; 2) ...") earn no pass, since the style moved them to a list under
+# the line, and a "-" or "1)" list under the line is a hit too, because the
+# ledger closes the entry at it. r21 is a command in the body's code spans or
+# the attached block built the clever way the style rules out: a "$(...)"
+# substitution, "git -C", or a "!" prefix. Over the ledger's 336 MV entries to
+# 2026-12-10, 8 held "$(", 14 "git -C", and 24 inline "1) ... 2)" steps. r21
+# captures and never holds, like r19 and r20.
 R19_MV = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?\**MV\d+\**\s*[-—–:]")
 R19_BREAK = re.compile(r"^\s*(?:#|[-*]\s|\d+[.)]\s)|^\s*\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
 R19_FENCE = re.compile(r"^\s*(?:`{3,}|~{3,})")
-R19_STEPS = re.compile(r"(?:^|[\s:;(])1[.)]\s.+?[\s;,]2[.)]\s")
+R19_STEPS = re.compile(r"^\s*\d+\.\s")
+R21 = re.compile(r"\$\(|\bgit\s+-C\b|^\s*!\s*\S", re.M)
 # "below" or "above" after a word for part of a reply ("the command below the
 # explanation") points at the reply. Otherwise only the bare adverb does: with
 # an object ("above the prompt") it places a thing on screen, and before a
@@ -437,11 +443,26 @@ while i < len(rlines):
         k += 1
     body = " ".join(s.strip() for s in para)
     attached = k < len(rlines) and bool(R19_FENCE.match(rlines[k]))
-    if not (INLINE.search(body) or R19_URL.search(body) or R19_STEPS.search(body) or attached):
+    steps = k < len(rlines) and bool(R19_STEPS.match(rlines[k]))
+    if not (INLINE.search(body) or R19_URL.search(body) or attached or steps):
         hits.append(("r19-user-step-no-command", clip(body),
                      "This MV line names a step without the way to take it, and the user reads it"
                      " from the drawer card, away from the reply. Put the exact command in a code"
-                     " span, or numbered steps in the body, plus the result that shows it worked."))
+                     " span, the commands in a fenced block directly under it, or click steps in a"
+                     " \"1.\" list directly under it, plus the result that shows it worked."))
+    cmds = [m.group(0).strip("`") for m in INLINE.finditer(body)]
+    if attached:
+        mark = R19_FENCE.match(rlines[k]).group(0).strip()
+        m = k + 1
+        while m < len(rlines) and rlines[m].strip() != mark:
+            cmds.append(rlines[m])
+            m += 1
+    if any(R21.search(c) for c in cmds):
+        hits.append(("r21-user-step-clever-command", clip(body),
+                     "This MV step builds a command the clever way: a $(...) substitution, git -C,"
+                     " or a ! prefix. Write each command in its simplest literal form, one per"
+                     " line in the order to run them, with a cd line first when the directory"
+                     " matters."))
     away = R19_AWAY.search(INLINE.sub("", body))
     if away:
         hits.append(("r20-user-step-points-away", clip(body),

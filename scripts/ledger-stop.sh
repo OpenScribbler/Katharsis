@@ -68,6 +68,9 @@
 # block as its block field when nothing but blank lines sits between the
 # block and the MV line or the lines that wrap under it, because the style
 # puts a user step's long command there and the drawer card has to carry it.
+# An MV record also takes a numbered list ("1. ...") that sits directly under
+# it the same way, one item per line of its summary, because the style puts a
+# step's clicks there; a "-" bullet or a "1)" item still closes the record.
 # A paragraph the record adopts after a blank line, when the coded line has no
 # body of its own, is not its own lines, so a fence after that paragraph stays
 # unattached. The block keeps its inner lines as written, split on newlines
@@ -143,6 +146,7 @@ Q_RE = CODE_RE  # the question round's form is one of the shapes above
 OPTION_RE = re.compile(r"^\s*([a-z])[.)]\s+(.+?)\s*$")  # a Q record's lettered options
 REC_RE = re.compile(r"^\s*➡\ufe0f?\s*(.*?)\s*$")        # its recommendation
 ITEM_RE = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")         # a list item starts a new paragraph
+STEP_RE = re.compile(r"^\s*\d+\.\s+")                   # an MV line's numbered click steps
 HEADER_RE = re.compile(r"^#{2,6} +(.*?)\s*#*$")
 
 
@@ -344,6 +348,9 @@ for line in reply.split("\n"):
             last = "option"
         elif r:
             cur["rec"], last = r.group(1), "rec"
+        elif cur["prefix"] == "MV" and not adopted and STEP_RE.match(line) and "block" not in cur:
+            # a click-step list under the MV line is the step's own lines
+            cur["summary"], last = f'{cur["summary"]}\n{text}'.lstrip("\n"), "summary"
         elif ITEM_RE.match(line):
             last = None
             if not q:

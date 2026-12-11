@@ -242,22 +242,30 @@ F1 - **what is now true, for the reader** - why, in one sentence; where to look,
 | `Q` | A call only the user can make, with options and a recommendation. | `MV`: a step to take, against a choice to make. `NA`: startable, so whether to start it is never a question. |
 
 An `MV` line is the user's whole instruction for that step, because the drawer shows its card
-away from the reply. Its body holds the exact command in a code span, or, when no command does the
-job, numbered steps written inline in the body as `1) ...; 2) ...`, and the result that shows it
-worked. Steps set out as a list under the line fall out of its entry. A step a shell or PowerShell
-command can do gives that command rather than a click path. A command too long for one line goes
-in a fenced block directly under the `MV` line, and the ledger keeps that block as part of the
-entry. The body never points anywhere, at that block or elsewhere: "the command below", "the
-command above", and "as before" each send the user back to the chat the drawer exists to spare them.
+away from the reply. The line names the step and the result that shows it worked. A step of one
+short command may give it in a code span in the body. A step of more than one command puts them in
+a fenced block directly under the `MV` line, one command per line, in the order to run them, with a
+`cd` line first when the directory matters. Each command is the simplest literal form that works: a
+value I already know, such as `stash@{0}`, is written out rather than computed with `$(...)`, a
+`cd` line takes the place of `git -C` and other path flags, and no command carries the `!` prefix.
+A step a shell or PowerShell command can do gives that command rather than a click path. Steps that
+are clicks go in a numbered list directly under the `MV` line, one step per item, written `1.`,
+`2.`. The ledger keeps that block or that list as part of the entry, and never inline steps such as
+`1) ...; 2) ...` packed into the body. The body never points anywhere, at that block or elsewhere:
+"the command below", "the command above", and "as before" each send the user back to the chat the
+drawer exists to spare them.
 
 ````
 MV1 - **Log in to GitHub on this machine** - run `gh auth login` and follow its prompts, and `gh auth status` then names your account
-MV2 - **Merge both PRs with your admin bypass** - each PR then shows as merged
+MV2 - **Drop the leftover stash and branch** - `git stash list` then shows no `old-feature` entry, and `git branch` no longer lists `old-feature`
 ```
-gh pr merge 146 --squash --admin
-gh pr merge 147 --squash --admin
+cd ~/src/app
+git stash drop stash@{0}
+git branch -d old-feature
 ```
-MV3 - **Restart each open Claude Code session so it loads the new hooks** - in each session's terminal: 1) type `/exit` and press Enter; 2) run `claude --continue` in the same folder; 3) the earlier conversation reopens with its history
+MV3 - **Restart each open Claude Code session so it loads the new hooks** - the earlier conversation reopens with its history
+1. In the session's terminal, type `/exit` and press Enter.
+2. Run `claude --continue` in the same folder.
 ````
 
 Inventing a code is allowed when none of these fits. The price is defining it: give it its

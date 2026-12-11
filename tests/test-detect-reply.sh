@@ -1133,11 +1133,65 @@ One step is yours.
 MV1 - **Log in to GitHub** - run `gh auth login`, and `gh auth status` then names you.
 EOF
 
-check "r19 spares numbered steps" 0 "hits=0" "r19" <<'EOF'
+check "r19 flags steps packed inline" 1 "r19-user-step-no-command" "r21" <<'EOF'
 One step is yours.
 
 MV1 - **Restart each session** - in its pane 1) type /exit and press Enter; 2) run claude
 --continue there, and the conversation reopens.
+EOF
+
+check "r19 spares a numbered list directly under" 0 "hits=0" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Restart each session** - the conversation reopens
+
+1. Type /exit and press Enter.
+2. Run claude --continue there.
+EOF
+
+check "r19 flags a bulleted list under" 1 "r19-user-step-no-command" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Restart each session** - the conversation reopens
+- Type /exit and press Enter.
+EOF
+
+check "r21 flags a substitution in the block" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Drop the stash** - git stash list then prints nothing
+
+```
+git stash drop "$(git stash list | grep -m1 slice | cut -d: -f1)"
+```
+EOF
+
+check "r21 flags git -C in a code span" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Delete the branch** - run `git -C ~/src/app branch -d old`, and git branch no longer lists it
+EOF
+
+check "r21 flags a bang-prefixed command" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Delete the branch** - git branch no longer lists it
+```
+! git branch -d old
+```
+EOF
+
+check "r21 spares plain literal commands" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Drop the stash and branch** - git branch no longer lists old
+```
+cd ~/src/app
+git stash drop stash@{0}
+git branch -d old
+```
+
+Prose after the block, with $(x) in it, is not the step's.
 EOF
 
 check "r19 spares a block directly under" 0 "hits=0" "r19" <<'EOF'
@@ -1238,12 +1292,12 @@ EOF
 }
 
 user_steps_3() {
-check "r19 flags steps written as a list under the line" 1 "r19-user-step-no-command" "r20" <<'EOF'
+check "r19 flags a 1) list under the line" 1 "r19-user-step-no-command" "r20" <<'EOF'
 One step is yours.
 
 MV1 - **Restart Claude** - it then loads the new hooks
-1. Quit it
-2. Reopen it
+1) Quit it
+2) Reopen it
 EOF
 
 check "r19 a fence after a separate paragraph is not the step's" 1 "r19-user-step-no-command" "r20" <<'EOF'
