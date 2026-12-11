@@ -400,16 +400,54 @@ for l in p.split("\n"):
 # so the count is a measure rather than a defect list. Steps packed inline
 # ("1) ...; 2) ...") earn no pass, since the style moved them to a list under
 # the line, and a "-" or "1)" list under the line is a hit too, because the
-# ledger closes the entry at it. r21 is a command in the body's code spans or
-# the attached block built the clever way the style rules out: a "$(...)"
-# substitution, "git -C", or a "!" prefix. Over the ledger's 336 MV entries to
+# ledger closes the entry at it. r21 is a step packed the way the style rules
+# out: inline "1) ...; 2) ..." steps in the body, or a command in the body's
+# code spans or the attached block (which may follow a step list) built with a
+# "$(...)" substitution, "git -C", or a "!" prefix. Over the ledger's 336 MV entries to
 # 2026-12-10, 8 held "$(", 14 "git -C", and 24 inline "1) ... 2)" steps. r21
 # captures and never holds, like r19 and r20.
 R19_MV = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?\**MV\d+\**\s*[-—–:]")
 R19_BREAK = re.compile(r"^\s*(?:#|[-*]\s|\d+[.)]\s)|^\s*\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
 R19_FENCE = re.compile(r"^\s*(?:`{3,}|~{3,})")
 R19_STEPS = re.compile(r"^\s*\d+\.\s")
+R19_CODED = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
+R19_LISTED = re.compile(r"^\s*(?:[-*]|\d+[.)])\s")
 R21 = re.compile(r"\$\(|\bgit\s+-C\b|^\s*!\s*\S", re.M)
+R21_PACKED = re.compile(r"(?:^|[\s:;(])1[.)]\s.+?[\s;,]2[.)]\s")
+
+
+def r19_step(s):
+    return bool(R19_STEPS.match(s)) and not R19_CODED.match(s)
+
+
+def r19_steps_end(m):
+    """The first line past a step list that starts at m: its items, the lines
+    that wrap under an item, and blank lines between items, as ledger-stop.sh
+    reads them."""
+    gap = False
+    while m < len(rlines):
+        s = rlines[m]
+        if not s.strip():
+            gap = True
+        elif r19_step(s) or not (gap or R19_BREAK.match(s) or R19_FENCE.match(s)):
+            gap = False
+        else:
+            break
+        m += 1
+    return m
+
+
+def r19_block(k):
+    """The lines of the fence that opens at line k, up to its closing line: a
+    bare run of the same mark at least as long, as ledger-stop.sh closes it."""
+    mark = R19_FENCE.match(rlines[k]).group(0).strip()
+    out = []
+    for s in rlines[k + 1:]:
+        t = s.strip()
+        if t and t[0] == mark[0] and len(t) >= len(mark) and t == t[0] * len(t):
+            break
+        out.append(s)
+    return out
 # "below" or "above" after a word for part of a reply ("the command below the
 # explanation") points at the reply. Otherwise only the bare adverb does: with
 # an object ("above the prompt") it places a thing on screen, and before a
@@ -442,8 +480,12 @@ while i < len(rlines):
     while k < len(rlines) and not rlines[k].strip():
         k += 1
     body = " ".join(s.strip() for s in para)
+    # Click steps start on the line right under the MV paragraph, never after
+    # a blank line or under an MV line that is itself a list item.
+    steps = j < len(rlines) and r19_step(rlines[j]) and not R19_LISTED.match(l)
+    if steps:
+        k = r19_steps_end(j)
     attached = k < len(rlines) and bool(R19_FENCE.match(rlines[k]))
-    steps = k < len(rlines) and bool(R19_STEPS.match(rlines[k]))
     if not (INLINE.search(body) or R19_URL.search(body) or attached or steps):
         hits.append(("r19-user-step-no-command", clip(body),
                      "This MV line names a step without the way to take it, and the user reads it"
@@ -452,17 +494,14 @@ while i < len(rlines):
                      " \"1.\" list directly under it, plus the result that shows it worked."))
     cmds = [m.group(0).strip("`") for m in INLINE.finditer(body)]
     if attached:
-        mark = R19_FENCE.match(rlines[k]).group(0).strip()
-        m = k + 1
-        while m < len(rlines) and rlines[m].strip() != mark:
-            cmds.append(rlines[m])
-            m += 1
-    if any(R21.search(c) for c in cmds):
+        cmds += r19_block(k)
+    if any(R21.search(c) for c in cmds) or R21_PACKED.search(body):
         hits.append(("r21-user-step-clever-command", clip(body),
-                     "This MV step builds a command the clever way: a $(...) substitution, git -C,"
-                     " or a ! prefix. Write each command in its simplest literal form, one per"
-                     " line in the order to run them, with a cd line first when the directory"
-                     " matters."))
+                     "This MV step packs its steps into the line or builds a command the clever"
+                     " way: inline 1) ...; 2) ... steps, a $(...) substitution, git -C, or a !"
+                     " prefix. Write each command in its simplest literal form, one per line in a"
+                     " fenced block in the order to run them, with a cd line first when the"
+                     " directory matters, and click steps as a \"1.\" list under the line."))
     away = R19_AWAY.search(INLINE.sub("", body))
     if away:
         hits.append(("r20-user-step-points-away", clip(body),

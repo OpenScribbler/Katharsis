@@ -250,8 +250,8 @@ value I already know, such as `stash@{0}`, is written out rather than computed w
 `cd` line takes the place of `git -C` and other path flags, and no command carries the `!` prefix.
 A step a shell or PowerShell command can do gives that command rather than a click path. Steps that
 are clicks go in a numbered list directly under the `MV` line, one step per item, written `1.`,
-`2.`. The ledger keeps that block or that list as part of the entry, and never inline steps such as
-`1) ...; 2) ...` packed into the body. The body never points anywhere, at that block or elsewhere:
+`2.`, starting on the line right under it. The ledger keeps that block or that list as part of the
+entry. Steps never go inline in the body as `1) ...; 2) ...`. The body never points anywhere, at that block or elsewhere:
 "the command below", "the command above", and "as before" each send the user back to the chat the
 drawer exists to spare them.
 

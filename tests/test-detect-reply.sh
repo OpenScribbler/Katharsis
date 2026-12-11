@@ -1137,7 +1137,7 @@ EOF
 
 user_steps_lists() {
 # --- r19, r21: steps packed inline or as a list, and commands built the clever way
-check "r19 flags steps packed inline" 1 "r19-user-step-no-command" "r21" <<'EOF'
+check "r19 flags steps packed inline" 1 "r19-user-step-no-command" "r20" <<'EOF'
 One step is yours.
 
 MV1 - **Restart each session** - in its pane 1) type /exit and press Enter; 2) run claude
@@ -1148,8 +1148,8 @@ check "r19 spares a numbered list directly under" 0 "hits=0" "r19" <<'EOF'
 One step is yours.
 
 MV1 - **Restart each session** - the conversation reopens
-
 1. Type /exit and press Enter.
+
 2. Run claude --continue there.
 EOF
 
@@ -1160,6 +1160,10 @@ MV1 - **Restart each session** - the conversation reopens
 - Type /exit and press Enter.
 EOF
 
+}
+
+user_steps_r21() {
+# --- r21: commands built the clever way
 check "r21 flags a substitution in the block" 1 "r21-user-step-clever-command" "r19" <<'EOF'
 One step is yours.
 
@@ -1185,6 +1189,12 @@ MV1 - **Delete the branch** - git branch no longer lists it
 ```
 EOF
 
+check "r21 spares a substitution named in the body's prose" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Drop it** - the $(...) form is gone; run `git stash drop stash@{0}`
+EOF
+
 check "r21 spares plain literal commands" 0 "hits=0" "r21" <<'EOF'
 One step is yours.
 
@@ -1198,6 +1208,67 @@ git branch -d old
 Prose after the block, with $(x) in it, is not the step's.
 EOF
 
+}
+
+user_steps_attach() {
+# --- r19, r21: what belongs to a step, read the way ledger-stop.sh reads it
+check "r21 flags steps packed inline around code spans" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Restart** - 1) type `/exit`; 2) run `claude --continue`, and it reopens
+EOF
+
+check "r19 flags a list after a blank line" 1 "r19-user-step-no-command" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Restart Claude** - it loads the hooks
+
+1. The fix ships in 0.14.
+EOF
+
+check "r19 flags a listed MV line whose next item is coded" 1 "r19-user-step-no-command" "r21" <<'EOF'
+Two steps are yours.
+
+1. MV1 - **Restart Claude** - it loads the new hooks
+2. MV2 - **Log in** - run `gh auth login`, and `gh auth status` names you
+EOF
+
+check "r21 reads a fence after a step list" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - it prints a clean status
+1. Open a terminal.
+
+```
+git -C ~/a status
+```
+EOF
+
+check "r21 flags a substitution in a code span" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Print the folder** - run `echo $(pwd)`, and it prints the path
+EOF
+
+check "r21 flags git -C in the block" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - it prints a clean status
+```
+git -C ~/src/app status
+```
+EOF
+
+check "r21 stops at a longer closing fence" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Build it** - make prints done
+```
+make all
+````
+
+Prose after the block names $(date), and it is not the step's.
+EOF
 }
 
 user_steps_blocks() {
@@ -1442,6 +1513,8 @@ r18_fact_question_3
 r7_withdrawn_forms
 user_steps_1
 user_steps_lists
+user_steps_r21
+user_steps_attach
 user_steps_blocks
 user_steps_2
 user_steps_3
