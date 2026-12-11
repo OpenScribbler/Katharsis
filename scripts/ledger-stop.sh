@@ -74,7 +74,8 @@
 # may part the items once the list has started. A list after a blank line, a
 # list under an MV line that is itself a list item, a "-" bullet, and a "1)"
 # item all close the record, so a numbered list of the reply's own is never
-# taken for the user's steps.
+# taken for the user's steps. A fence among the steps, nested under an item or
+# at the margin, joins the command block in order and leaves the list open.
 # A paragraph the record adopts after a blank line, when the coded line has no
 # body of its own, is not its own lines, so a fence after that paragraph stays
 # unattached. The block keeps its inner lines as written, split on newlines
@@ -276,7 +277,7 @@ indent = ""
 def attach():
     # A command is pasted whole or not at all, so a block over BLOCK_MAX is cut at
     # the last line break before it, never mid-line, and marked cut.
-    block = "\n".join(grabbed)
+    block = "\n".join(([grab["block"]] if grab.get("block") else []) + grabbed)
     if len(block) > BLOCK_MAX:
         block = block[:block.rfind("\n", 0, BLOCK_MAX + 1) + 1].rstrip("\n") if "\n" in block[:BLOCK_MAX + 1] else ""
         grab["block_cut"] = True
@@ -291,18 +292,21 @@ stepping = False    # the open MV record has taken a step, so blank lines may pa
 for line in reply.split("\n"):
     in_fence, at_fence = fence_step(line, in_fence)
     if at_fence:
-        if in_fence and cur is not None and cur["prefix"] == "MV" and not adopted and "block" not in cur:
+        if in_fence and cur is not None and cur["prefix"] == "MV" and not adopted and ("block" not in cur or stepping):
             # An open MV record that adopted nothing has only its own lines,
             # its click steps, and blank lines above this fence, because any
-            # other line closes it. Its first fence is its command block.
+            # other line closes it. Every fence among its click steps joins
+            # its command block, in order.
             grab, grabbed = cur, []
             indent = line[:len(line) - len(line.lstrip())]
         elif not in_fence and grab is not None:
             attach()
             grab = None
-        last = None
+        # A fence inside a click-step list leaves the list open, and a fence
+        # nested under an item (indented) lets the item's text wrap on below it.
+        last = "summary" if stepping and not in_fence and line[:1].isspace() else None
         if not stepping:
-            cur = None  # a fence inside a click-step list leaves the list open
+            cur = None
         continue
     if in_fence:
         if grab is not None:

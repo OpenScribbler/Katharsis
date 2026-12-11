@@ -1322,7 +1322,13 @@ EOF
 check "r21 reads a double-backtick span" 1 "r21-user-step-clever-command" "r19" <<'EOF'
 One step is yours.
 
-MV1 - **Check the folder** - run ``git -C ~/src/app status``, and it is clean
+MV1 - **Check the folder** - run ``echo `git -C ~/src/app status` ``, and it prints the status
+EOF
+
+check "r21 flags git with a -c option before -C" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - run `git -c color.ui=always -C ~/src/app status`, and it is clean
 EOF
 
 check "r21 flags git with a global option before -C" 1 "r21-user-step-clever-command" "r19" <<'EOF'
@@ -1362,6 +1368,7 @@ MV1 - **Enable the hook** - the status line shows on
    ```
    cd ~/src/app
    ```
+   Then press Enter.
 3. Run `git -C ~/src/app status`.
 EOF
 
@@ -1372,6 +1379,35 @@ MV1 - **Restart Claude** - it loads the hooks
 1. ❓ **Q1** - **Proceed?** - the release waits on it
 EOF
 
+check "r21 reads a second fence among the steps" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Build it** - it prints done
+1. Run this:
+   ```
+   cd ~/src/app
+   ```
+2. Then this:
+   ```
+   git -C ~/src/app pull
+   ```
+EOF
+
+check "r21 leaves prose after a fence at the margin" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Build it** - it prints done
+1. Open a terminal.
+```
+make all
+```
+then `git -C . status` is how I checked it.
+EOF
+
+}
+
+user_steps_counts() {
+# --- r21: quoted examples and one hit per step
 check "r21 leaves an MV line quoted inside a fence" 0 "hits=0" "r21" <<'EOF'
 The old form looked like this.
 
@@ -1381,6 +1417,22 @@ MV1 - **Check** - run `git -C ~/a status`
 EOF
 
 check "r21 counts each step built the clever way" 1 "hits=2" "r19" <<'EOF'
+Two steps are yours.
+
+MV1 - **Check a** - run `git -C ~/a status`, and it is clean
+
+MV2 - **Check b** - run `git -C ~/b status`, and it is clean
+EOF
+
+check "r21 names the first clever step" 1 "MV1 - **Check a**" "r19" <<'EOF'
+Two steps are yours.
+
+MV1 - **Check a** - run `git -C ~/a status`, and it is clean
+
+MV2 - **Check b** - run `git -C ~/b status`, and it is clean
+EOF
+
+check "r21 names the second clever step" 1 "MV2 - **Check b**" "r19" <<'EOF'
 Two steps are yours.
 
 MV1 - **Check a** - run `git -C ~/a status`, and it is clean
@@ -1636,6 +1688,7 @@ user_steps_attach
 user_steps_fences
 user_steps_spans
 user_steps_spared
+user_steps_counts
 user_steps_blocks
 user_steps_2
 user_steps_3

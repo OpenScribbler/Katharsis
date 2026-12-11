@@ -414,7 +414,7 @@ R19_FENCE = re.compile(r"^\s*(?:`{3,}|~{3,})")
 R19_STEPS = re.compile(r"^\s*\d+\.\s")
 R19_CODED = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?(?:❓\s*)?\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
 R19_LISTED = re.compile(r"^\s*(?:[-*]|\d+[.)])\s")
-R21 = re.compile(r"\$\(|\bgit(?:\s+--?[\w-]+(?:=\S+)?)*\s+-C\b|^\s*!\s*\S", re.M)
+R21 = re.compile(r"\$\(|\bgit(?:\s+-c\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+-C\b|^\s*!\s*\S", re.M)
 R21_SPAN = re.compile(r"(`+)(.+?)\1")  # a code span, opened and closed by one run of backticks
 R21_PACKED = re.compile(r"(?:^|[\s:;(])1[.)]\s.+?[\s;,]2[.)]\s")
 
@@ -426,15 +426,17 @@ def r19_step(s):
 def r19_steps(m):
     """A click-step list that starts at line m, read as ledger-stop.sh reads it:
     its items, the lines that wrap directly under an item, blank lines between
-    items, and fences among them. Returns the step lines and the first fence's
-    lines, which the record keeps as its command block."""
+    items, and fences among them. Returns the step lines and every fence's
+    lines, which the record keeps, in order, as its command block."""
     lines, block, gap = [], None, False
     while m < len(rlines):
         s = rlines[m]
         if R19_FENCE.match(s):
             inner = r19_block(m)
-            block = inner if block is None else block
-            m, gap = m + len(inner) + 2, True  # a line after a fence must be a step
+            block = (block or []) + inner  # every fence among the steps, in order
+            # After a fence nested under an item (indented), the item wraps on;
+            # after one at the margin, the next line must be a step.
+            m, gap = m + len(inner) + 2, not s[:1].isspace()
             continue
         if not s.strip():
             gap = True

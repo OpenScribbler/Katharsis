@@ -318,13 +318,22 @@ run "$(payload $'One step.\n\nMV1 - **Check** - it is clean\n1. Open a terminal 
 MVF="$LEDGER/home-x-pos/sess-mvstepfence.jsonl"
 check "steps then a fence keep both" "$(json_by_code "$MVF" MV1 summary) $(json_by_code "$MVF" MV1 block)" '"it is clean\n1. Open a terminal in the project folder." "git status"'
 
-# 3a1g. a fence nested in a step list is the block, and the steps after it
-# stay on the record.
+# 3a1g. a fence nested in a step list is the block, the item's text indented
+# below the fence wraps on, and the steps after it stay on the record.
 : > "$DATA/.active-sess-mvnested"
-run "$(payload $'One step.\n\nMV1 - **Enable the hook** - it shows on\n1. Open Settings.\n2. Run this in a terminal:\n   ```\n   cd ~/src/app\n   ```\n3. Click Restart.\n\nAfter the steps.' "sess-mvnested" "/home/x/pos")"
+run "$(payload $'One step.\n\nMV1 - **Enable the hook** - it shows on\n1. Open Settings.\n2. Run this in a terminal:\n   ```\n   cd ~/src/app\n   ```\n   Then press Enter.\n3. Click Restart.\n\nAfter the steps.' "sess-mvnested" "/home/x/pos")"
 MVN="$LEDGER/home-x-pos/sess-mvnested.jsonl"
-check "steps after a nested fence stay" "$(json_by_code "$MVN" MV1 summary)" '"it shows on\n1. Open Settings.\n2. Run this in a terminal:\n3. Click Restart."'
+check "steps after a nested fence stay" "$(json_by_code "$MVN" MV1 summary)" '"it shows on\n1. Open Settings.\n2. Run this in a terminal: Then press Enter.\n3. Click Restart."'
 check "the nested fence is the block"   "$(json_by_code "$MVN" MV1 block)" '"cd ~/src/app"'
+
+# 3a1h. every fence among the steps joins the block in order, and a fence
+# under an MV line with no steps still closes the record.
+: > "$DATA/.active-sess-mvtwofence"
+run "$(payload $'Two blocks.\n\nMV1 - **Build it** - it prints done\n1. Run this:\n   ```\n   cd ~/src/app\n   ```\n2. Then this:\n   ```\n   make all\n   ```\n3. Click Reload.\n\nMV2 - **Build that**\n```\nmake all\n```\nThe old build stays until then.' "sess-mvtwofence" "/home/x/pos")"
+MV2F="$LEDGER/home-x-pos/sess-mvtwofence.jsonl"
+check "two fences join the block in order" "$(json_by_code "$MV2F" MV1 block)" '"cd ~/src/app\nmake all"'
+check "steps around two fences stay"      "$(json_by_code "$MV2F" MV1 summary)" '"it prints done\n1. Run this:\n2. Then this:\n3. Click Reload."'
+check "a fence with no steps closes the record" "$(field_by_code "$MV2F" MV2 summary)" ""
 
 # 3a1d. the block keeps its bytes: a line separator inside an argument, and
 # blank lines at the fence's edges, survive; a shorter fence inside a longer
