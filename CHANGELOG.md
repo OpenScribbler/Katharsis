@@ -7,6 +7,13 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
 
 ## [Unreleased]
 
+### Changed
+
+- A step only you can take, an `MV` line, is now always one you can take as soon as you read it. A
+  step that works only after owed work lands, such as a command a coming release adds, waits for
+  the reply that reports that work done, instead of going out beside the next actions it depends
+  on.
+
 ## [0.13.0] - 2026-11-19
 
 ### Changed
