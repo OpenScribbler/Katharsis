@@ -299,6 +299,7 @@ positions_and_blocks_steps() {
 # list item, a "1)" item, and a list under a non-MV code stay off the record.
 : > "$DATA/.active-sess-mvsteps"
 run "$(payload $'Steps.\n\nMV1 - **Restart each session** - the conversation reopens\n1. Type `/exit` and press Enter.\n\n2. Run `claude --continue` in the\n   same folder.\n\nAfter the list.\n\nMV2 - **Approve the plugin**\n1. Open Settings.\n2. Click Approve.\n\nMV3 - **Sign in** - the home page shows\n\nProse between.\n\n1. not MV3s step\n\nMV4 - **Open it** - it opens\n1) not a step form\n\nF96 - **a finding** - with a list\n1. not a step\n\nMV5 - **Restart it**\n\nThe old hooks stay loaded.\n1. not its step\n\n1. MV6 - **Restart Claude** - it loads the hooks\n2. I rebuild the cache after that.\n\nMV7 - **Merge** - run `gh pr merge 1`, and it merges\n\n1. The fix ships in 0.14.' "sess-mvsteps" "/home/x/pos")"
+assert_silent "MV step lists silent"
 MVS="$LEDGER/home-x-pos/sess-mvsteps.jsonl"
 check "steps join the body, one per line" "$(json_by_code "$MVS" MV1 summary)" '"the conversation reopens\n1. Type `/exit` and press Enter.\n2. Run `claude --continue` in the same folder."'
 check "a bodyless line takes its steps"   "$(json_by_code "$MVS" MV2 summary)" '"1. Open Settings.\n2. Click Approve."'

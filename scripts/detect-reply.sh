@@ -408,12 +408,13 @@ for l in p.split("\n"):
 # PowerShell subexpression counts too. Over the ledger's 336 MV entries to
 # 2026-12-10, 8 held "$(", 14 "git -C", and 24 inline "1) ... 2)" steps. r21
 # captures and never holds, like r19 and r20.
-R19_MV = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?\**MV\d+\**\s*[-—–:]")
+R19_ITEM = r"^\s*(?:[-*]\s+|\d+[.)]\s+)"  # a list item's marker, before a coded line
+R19_MV = re.compile(R19_ITEM + r"?\**MV\d+\**\s*[-—–:]")
 R19_BREAK = re.compile(r"^\s*(?:#|[-*]\s|\d+[.)]\s)|^\s*\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
 R19_FENCE = re.compile(r"^\s*(?:`{3,}|~{3,})")
 R19_STEPS = re.compile(r"^\s*\d+\.\s")
-R19_CODED = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?(?:❓\s*)?\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
-R19_LISTED = re.compile(r"^\s*(?:[-*]|\d+[.)])\s")
+R19_CODED = re.compile(R19_ITEM + r"?(?:❓\s*)?\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
+R19_LISTED = re.compile(R19_ITEM)
 R21 = re.compile(r"\$\(|\bgit(?:\s+-c\s+\S+|\s+--?[\w-]+(?:=\S+)?)*\s+-C\b|^\s*!\s*\S", re.M)
 R21_SPAN = re.compile(r"(`+)(.+?)\1")  # a code span, opened and closed by one run of backticks
 R21_PACKED = re.compile(r"(?:^|[\s:;(])1[.)]\s.+?[\s;,]2[.)]\s")

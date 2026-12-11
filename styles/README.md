@@ -161,7 +161,7 @@ drawer exists to spare them.
 
 ````
 MV1 - **Log in to GitHub on this machine** - run `gh auth login` and follow its prompts, and `gh auth status` then names your account
-MV2 - **Drop the leftover stash and branch** - `git stash list` then shows no `old-feature` entry, and `git branch` no longer lists `old-feature`
+MV2 - **Drop the leftover stash and branch in your own checkout, which I never touch** - `git stash list` then shows no `old-feature` entry, and `git branch` no longer lists `old-feature`
 ```
 cd ~/src/app
 git stash drop stash@{0}

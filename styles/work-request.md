@@ -172,7 +172,8 @@ exactly that. A reply this short needs no headings, and nothing describes the pr
 > ```
 
 A block stated as a block, and the one step only the user can take as an `MV` line with its
-commands in a block under it, one per line. Two lines, because nothing else changes what they do next.
+commands in a block under it, one per line. Nothing else goes in, because nothing else changes
+what they do next.
 
 ### Work with items to track
 
