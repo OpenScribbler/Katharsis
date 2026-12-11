@@ -9,10 +9,10 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
 
 ### Changed
 
-- A step only you can take, an `MV` line, is now always one you can take as soon as you read it. A
-  step that works only after owed work lands, such as a command a coming release adds, waits for
-  the reply that reports that work done, instead of going out beside the next actions it depends
-  on.
+- A step only you can take, an `MV` line, that works only after the session's own owed work
+  lands, such as a command a coming release adds, now waits for the reply that reports that work
+  done, instead of going out beside the next actions it depends on. Steps that wait on a reviewer
+  or on your own earlier steps go out as before.
 
 ## [0.13.0] - 2026-11-19
 
