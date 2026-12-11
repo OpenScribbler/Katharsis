@@ -68,6 +68,14 @@
 # block as its block field when nothing but blank lines sits between the
 # block and the MV line or the lines that wrap under it, because the style
 # puts a user step's long command there and the drawer card has to carry it.
+# An MV record also takes a numbered list ("1. ...") whose first item sits on
+# the line right under it or the lines that wrap under it, one item per line
+# of its summary, because the style puts a step's clicks there; blank lines
+# may part the items once the list has started. A list after a blank line, a
+# list under an MV line that is itself a list item, a "-" bullet, and a "1)"
+# item all close the record, so a numbered list of the reply's own is never
+# taken for the user's steps. A fence among the steps, nested under an item or
+# at the margin, joins the command block in order and leaves the list open.
 # A paragraph the record adopts after a blank line, when the coded line has no
 # body of its own, is not its own lines, so a fence after that paragraph stays
 # unattached. The block keeps its inner lines as written, split on newlines
@@ -143,6 +151,7 @@ Q_RE = CODE_RE  # the question round's form is one of the shapes above
 OPTION_RE = re.compile(r"^\s*([a-z])[.)]\s+(.+?)\s*$")  # a Q record's lettered options
 REC_RE = re.compile(r"^\s*➡\ufe0f?\s*(.*?)\s*$")        # its recommendation
 ITEM_RE = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")         # a list item starts a new paragraph
+STEP_RE = re.compile(r"^\s*\d+\.\s+")                   # an MV line's numbered click steps
 HEADER_RE = re.compile(r"^#{2,6} +(.*?)\s*#*$")
 
 
@@ -268,7 +277,7 @@ indent = ""
 def attach():
     # A command is pasted whole or not at all, so a block over BLOCK_MAX is cut at
     # the last line break before it, never mid-line, and marked cut.
-    block = "\n".join(grabbed)
+    block = "\n".join(([grab["block"]] if grab.get("block") else []) + grabbed)
     if len(block) > BLOCK_MAX:
         block = block[:block.rfind("\n", 0, BLOCK_MAX + 1) + 1].rstrip("\n") if "\n" in block[:BLOCK_MAX + 1] else ""
         grab["block_cut"] = True
@@ -276,20 +285,28 @@ def attach():
 
 
 adopted = False  # the open record took a paragraph after a blank line
+steps_open = False  # a "1." line here would still sit directly under the MV line
+stepping = False    # the open MV record has taken a step, so blank lines may part steps
 # Newlines only: str.splitlines also splits on U+2028 and other separators,
 # which would change a command's bytes.
 for line in reply.split("\n"):
     in_fence, at_fence = fence_step(line, in_fence)
     if at_fence:
-        if in_fence and cur is not None and cur["prefix"] == "MV" and not adopted:
-            # An open MV record that adopted nothing has only its own lines and
-            # blank lines above this fence, because any other line closes it.
+        if in_fence and cur is not None and cur["prefix"] == "MV" and not adopted and ("block" not in cur or stepping):
+            # An open MV record that adopted nothing has only its own lines,
+            # its click steps, and blank lines above this fence, because any
+            # other line closes it. Every fence among its click steps joins
+            # its command block, in order.
             grab, grabbed = cur, []
             indent = line[:len(line) - len(line.lstrip())]
         elif not in_fence and grab is not None:
             attach()
             grab = None
-        cur = last = None
+        # A fence inside a click-step list leaves the list open, and a fence
+        # nested under an item (indented) lets the item's text wrap on below it.
+        last = "summary" if stepping and not in_fence and line[:1].isspace() else None
+        if not stepping:
+            cur = None
         continue
     if in_fence:
         if grab is not None:
@@ -330,11 +347,13 @@ for line in reply.split("\n"):
         records.append(cur)
         last = "summary"
         adopted = False
+        steps_open, stepping = prefix == "MV" and not ITEM_RE.match(line), False
         continue
     text = line.strip()
     if cur is not None:
         if not text:
             last = None
+            steps_open = stepping
             continue
         q = cur["prefix"] == "Q"
         o = OPTION_RE.match(line) if q else None
@@ -344,6 +363,10 @@ for line in reply.split("\n"):
             last = "option"
         elif r:
             cur["rec"], last = r.group(1), "rec"
+        elif steps_open and STEP_RE.match(line):
+            # a click-step list directly under the MV line is the step's own lines
+            cur["summary"], last = f'{cur["summary"]}\n{text}'.lstrip("\n"), "summary"
+            stepping = True
         elif ITEM_RE.match(line):
             last = None
             if not q:
