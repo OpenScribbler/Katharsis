@@ -1133,6 +1133,10 @@ One step is yours.
 MV1 - **Log in to GitHub** - run `gh auth login`, and `gh auth status` then names you.
 EOF
 
+}
+
+user_steps_lists() {
+# --- r19, r21: steps packed inline or as a list, and commands built the clever way
 check "r19 flags steps packed inline" 1 "r19-user-step-no-command" "r21" <<'EOF'
 One step is yours.
 
@@ -1194,6 +1198,9 @@ git branch -d old
 Prose after the block, with $(x) in it, is not the step's.
 EOF
 
+}
+
+user_steps_blocks() {
 check "r19 spares a block directly under" 0 "hits=0" "r19" <<'EOF'
 One step is yours.
 
@@ -1434,6 +1441,8 @@ r18_fact_question_2
 r18_fact_question_3
 r7_withdrawn_forms
 user_steps_1
+user_steps_lists
+user_steps_blocks
 user_steps_2
 user_steps_3
 user_steps_4
