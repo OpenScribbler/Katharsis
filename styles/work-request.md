@@ -164,9 +164,9 @@ exactly that. A reply this short needs no headings, and nothing describes the pr
 > that need it fail at setup.
 >
 > MV1 - **Export a staging token, then re-run the suite** - the 3 setup failures clear once
-> the variable is set
+> the variable is set; the first command prompts for the token without echoing it
 > ```
-> export STAGING_API_TOKEN=<your staging token>
+> read -rs STAGING_API_TOKEN && export STAGING_API_TOKEN
 > npm run test:integration
 > ```
 

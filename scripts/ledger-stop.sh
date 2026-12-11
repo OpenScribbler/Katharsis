@@ -291,15 +291,18 @@ stepping = False    # the open MV record has taken a step, so blank lines may pa
 for line in reply.split("\n"):
     in_fence, at_fence = fence_step(line, in_fence)
     if at_fence:
-        if in_fence and cur is not None and cur["prefix"] == "MV" and not adopted:
-            # An open MV record that adopted nothing has only its own lines and
-            # blank lines above this fence, because any other line closes it.
+        if in_fence and cur is not None and cur["prefix"] == "MV" and not adopted and "block" not in cur:
+            # An open MV record that adopted nothing has only its own lines,
+            # its click steps, and blank lines above this fence, because any
+            # other line closes it. Its first fence is its command block.
             grab, grabbed = cur, []
             indent = line[:len(line) - len(line.lstrip())]
         elif not in_fence and grab is not None:
             attach()
             grab = None
-        cur = last = None
+        last = None
+        if not stepping:
+            cur = None  # a fence inside a click-step list leaves the list open
         continue
     if in_fence:
         if grab is not None:

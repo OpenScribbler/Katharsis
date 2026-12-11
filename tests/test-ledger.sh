@@ -309,6 +309,23 @@ check "a list after an adopted paragraph stays off" "$(json_by_code "$MVS" MV5 s
 check "a list under a listed MV line stays off" "$(field_by_code "$MVS" MV6 summary)" "it loads the hooks"
 check "a list after a blank line stays off" "$(field_by_code "$MVS" MV7 summary)" 'run `gh pr merge 1`, and it merges'
 
+}
+
+positions_and_blocks_step_fences() {
+# 3a1f. a fence after a step list is still the step's command block.
+: > "$DATA/.active-sess-mvstepfence"
+run "$(payload $'One step.\n\nMV1 - **Check** - it is clean\n1. Open a terminal in the\n   project folder.\n```\ngit status\n```' "sess-mvstepfence" "/home/x/pos")"
+MVF="$LEDGER/home-x-pos/sess-mvstepfence.jsonl"
+check "steps then a fence keep both" "$(json_by_code "$MVF" MV1 summary) $(json_by_code "$MVF" MV1 block)" '"it is clean\n1. Open a terminal in the project folder." "git status"'
+
+# 3a1g. a fence nested in a step list is the block, and the steps after it
+# stay on the record.
+: > "$DATA/.active-sess-mvnested"
+run "$(payload $'One step.\n\nMV1 - **Enable the hook** - it shows on\n1. Open Settings.\n2. Run this in a terminal:\n   ```\n   cd ~/src/app\n   ```\n3. Click Restart.\n\nAfter the steps.' "sess-mvnested" "/home/x/pos")"
+MVN="$LEDGER/home-x-pos/sess-mvnested.jsonl"
+check "steps after a nested fence stay" "$(json_by_code "$MVN" MV1 summary)" '"it shows on\n1. Open Settings.\n2. Run this in a terminal:\n3. Click Restart."'
+check "the nested fence is the block"   "$(json_by_code "$MVN" MV1 block)" '"cd ~/src/app"'
+
 # 3a1d. the block keeps its bytes: a line separator inside an argument, and
 # blank lines at the fence's edges, survive; a shorter fence inside a longer
 # one is part of the block.
@@ -674,6 +691,7 @@ positions_and_blocks_1
 positions_and_blocks_2
 positions_and_blocks_3
 positions_and_blocks_steps
+positions_and_blocks_step_fences
 sessions_and_truncation
 drift_1
 drift_2

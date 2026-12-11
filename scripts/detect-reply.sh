@@ -401,18 +401,21 @@ for l in p.split("\n"):
 # ("1) ...; 2) ...") earn no pass, since the style moved them to a list under
 # the line, and a "-" or "1)" list under the line is a hit too, because the
 # ledger closes the entry at it. r21 is a step packed the way the style rules
-# out: inline "1) ...; 2) ..." steps in the body, or a command in the body's
-# code spans or the attached block (which may follow a step list) built with a
-# "$(...)" substitution, "git -C", or a "!" prefix. Over the ledger's 336 MV entries to
+# out: inline "1) ...; 2) ..." steps in the body's prose, or a command built
+# with a "$(...)" substitution, "git -C", or a "!" prefix in a code span of the
+# body or its click steps, or in the attached block, which may follow or sit
+# inside a step list. The style rules out "$(...)" in every shell, so a
+# PowerShell subexpression counts too. Over the ledger's 336 MV entries to
 # 2026-12-10, 8 held "$(", 14 "git -C", and 24 inline "1) ... 2)" steps. r21
 # captures and never holds, like r19 and r20.
 R19_MV = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?\**MV\d+\**\s*[-—–:]")
 R19_BREAK = re.compile(r"^\s*(?:#|[-*]\s|\d+[.)]\s)|^\s*\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
 R19_FENCE = re.compile(r"^\s*(?:`{3,}|~{3,})")
 R19_STEPS = re.compile(r"^\s*\d+\.\s")
-R19_CODED = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
+R19_CODED = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?(?:❓\s*)?\**[A-Z]{1,3}(?:-[A-Z]{1,2})?\d+\**\s*[-—–:]")
 R19_LISTED = re.compile(r"^\s*(?:[-*]|\d+[.)])\s")
-R21 = re.compile(r"\$\(|\bgit\s+-C\b|^\s*!\s*\S", re.M)
+R21 = re.compile(r"\$\(|\bgit(?:\s+--?[\w-]+(?:=\S+)?)*\s+-C\b|^\s*!\s*\S", re.M)
+R21_SPAN = re.compile(r"(`+)(.+?)\1")  # a code span, opened and closed by one run of backticks
 R21_PACKED = re.compile(r"(?:^|[\s:;(])1[.)]\s.+?[\s;,]2[.)]\s")
 
 
@@ -420,21 +423,28 @@ def r19_step(s):
     return bool(R19_STEPS.match(s)) and not R19_CODED.match(s)
 
 
-def r19_steps_end(m):
-    """The first line past a step list that starts at m: its items, the lines
-    that wrap under an item, and blank lines between items, as ledger-stop.sh
-    reads them."""
-    gap = False
+def r19_steps(m):
+    """A click-step list that starts at line m, read as ledger-stop.sh reads it:
+    its items, the lines that wrap directly under an item, blank lines between
+    items, and fences among them. Returns the step lines and the first fence's
+    lines, which the record keeps as its command block."""
+    lines, block, gap = [], None, False
     while m < len(rlines):
         s = rlines[m]
+        if R19_FENCE.match(s):
+            inner = r19_block(m)
+            block = inner if block is None else block
+            m, gap = m + len(inner) + 2, True  # a line after a fence must be a step
+            continue
         if not s.strip():
             gap = True
-        elif r19_step(s) or not (gap or R19_BREAK.match(s) or R19_FENCE.match(s)):
+        elif r19_step(s) or not (gap or R19_BREAK.match(s)):
+            lines.append(s)
             gap = False
         else:
             break
         m += 1
-    return m
+    return lines, block
 
 
 def r19_block(k):
@@ -483,19 +493,18 @@ while i < len(rlines):
     # Click steps start on the line right under the MV paragraph, never after
     # a blank line or under an MV line that is itself a list item.
     steps = j < len(rlines) and r19_step(rlines[j]) and not R19_LISTED.match(l)
-    if steps:
-        k = r19_steps_end(j)
-    attached = k < len(rlines) and bool(R19_FENCE.match(rlines[k]))
+    step_lines, block = r19_steps(j) if steps else ([], None)
+    if not steps and k < len(rlines) and R19_FENCE.match(rlines[k]):
+        block = r19_block(k)
+    attached = block is not None
     if not (INLINE.search(body) or R19_URL.search(body) or attached or steps):
         hits.append(("r19-user-step-no-command", clip(body),
                      "This MV line names a step without the way to take it, and the user reads it"
                      " from the drawer card, away from the reply. Put the exact command in a code"
                      " span, the commands in a fenced block directly under it, or click steps in a"
                      " \"1.\" list directly under it, plus the result that shows it worked."))
-    cmds = [m.group(0).strip("`") for m in INLINE.finditer(body)]
-    if attached:
-        cmds += r19_block(k)
-    if any(R21.search(c) for c in cmds) or R21_PACKED.search(body):
+    cmds = [m.group(2) for t in [body, *step_lines] for m in R21_SPAN.finditer(t)]
+    if any(R21.search(c) for c in cmds + (block or [])) or R21_PACKED.search(R21_SPAN.sub("", body)):
         hits.append(("r21-user-step-clever-command", clip(body),
                      "This MV step packs its steps into the line or builds a command the clever"
                      " way: inline 1) ...; 2) ... steps, a $(...) substitution, git -C, or a !"
