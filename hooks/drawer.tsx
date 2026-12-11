@@ -931,8 +931,9 @@ function openMenus($: EngineInterface, T: Ui, f: FilterFit, s: StatusFit, width:
 
 function onPane(on: On): void {
   // Like the band and the replies, the pane loads an empty cache before it
-  // draws: it stays placed through a /clear, a reload, or a worker respawn,
-  // any of which can leave the cache empty with no turn yet to refill it.
+  // draws: it stays placed through a /clear, which raises no session start,
+  // and through a session start whose refresh failed, either of which
+  // leaves the cache empty until the next turn ends.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if (!S.loaded) await load($);
     if (!S.active) return next(e);
