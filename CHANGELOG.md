@@ -7,6 +7,12 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
 
 ## [Unreleased]
 
+### Fixed
+
+- A drawer left open no longer goes blank after `/clear`, a plugin reload, or a worker restart. It
+  used to draw nothing until the next reply finished, because only the band and the replies loaded
+  an empty cache; the drawer now loads it before it draws, as they do.
+
 ## [0.13.0] - 2026-11-19
 
 ### Changed

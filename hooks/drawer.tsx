@@ -11,9 +11,10 @@
 // the .active-<sid> marker register.ts writes at each prompt, because the
 // marker is missing until the first prompt of a new, forked, or cleared
 // session. The render hooks draw from a cache that session start, the end of
-// each turn, and every pane open refresh. A reply or the band drawn while the
-// cache is empty, as after a reload or /clear, loads it first. The refresh at
-// session start registers /kdrawer before the first prompt.
+// each turn, and every pane open refresh. A reply, the band, or the pane
+// drawn while the cache is empty, as after a reload or /clear, loads it
+// first. The refresh at session start registers /kdrawer before the first
+// prompt.
 //
 // Every hook falls through to next(e) when it throws: the drawer may vanish,
 // but it never stands between the person and the session.
@@ -181,12 +182,13 @@ function onSession(on: On): void {
 
   // /clear goes on under a new session id with no session.start, so the
   // cache still holds the old session's items. Emptying it makes the next
-  // turn's refresh, or the next reply's or band's drawing, load the new one.
-  // The command stays registered.
+  // turn's refresh, or the next drawing of a reply, the band, or the pane,
+  // load the new one. The command stays registered, and a pane left open
+  // stays counted open.
   on('session.end', async ($, e, next) => {
     const r = await next(e);
     if (e.reason === 'clear') {
-      Object.assign(S, fresh(), { commandRegistered: S.commandRegistered, show: S.show, level: S.level, band: S.band });
+      Object.assign(S, fresh(), { commandRegistered: S.commandRegistered, show: S.show, level: S.level, band: S.band, paneOpen: S.paneOpen });
       void $.state.set(VIEW, S.view).catch(() => undefined);
       void $.state.set(LAST_ANSWER, '').catch(() => undefined);
       void $.state.set(SHOW, S.show).catch(() => undefined);
@@ -928,7 +930,11 @@ function openMenus($: EngineInterface, T: Ui, f: FilterFit, s: StatusFit, width:
 }
 
 function onPane(on: On): void {
-  on('ui.render', { component: 'Pane', requestId: PANE }, ($, e, next) => {
+  // Like the band and the replies, the pane loads an empty cache before it
+  // draws: it stays placed through a /clear, a reload, or a worker respawn,
+  // any of which can leave the cache empty with no turn yet to refill it.
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    if (!S.loaded) await load($);
     if (!S.active) return next(e);
     const T = $.ui.resolve(e);
     const { Box } = T;

@@ -202,6 +202,36 @@ describe('command', () => {
     expect(await rowCodes(ui)).toEqual(['F1']);
   });
 
+  // The pane stays placed through a /clear, and no turn has ended to refill
+  // the cache the clear emptied, so the pane loads it itself.
+  test('a drawer left open through /clear draws the new session', async ($, on) => {
+    const w = world(on);
+    await $.session.start(START);
+    await $.command.run({ ...RUN, command: 'kdrawer', args: '' });
+    await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } } as never);
+    w.sid = 's2';
+    w.files.set(`${PROJ}/s2.jsonl`, jsonl([row('F1', 'after the clear', { session_id: 's2' })]));
+    const ui = await $.ui.mount({ plugin: 'katharsis', surface: 'terminal', component: 'Pane', requestId: 'kdrawer', props: paneProps });
+    expect(await rowCodes(ui)).toEqual(['F1']);
+  });
+
+  test('a drawer left open through /clear keeps the band reveals hidden', BAND_ON, async ($, on) => {
+    world(on);
+    await $.session.start(START);
+    await $.command.run({ ...RUN, command: 'kdrawer', args: '' });
+    await $.session.end({ reason: 'clear', sessionId: SID, resume: { id: SID } } as never);
+    const band = await $.ui.mount(BAND);
+    expect(await band.find({ key: 'reveal-F' })).toBeUndefined();
+  });
+
+  // A pane the engine kept up while the module started over, as after a
+  // worker respawn whose session.start refresh failed, draws once loaded.
+  test('a drawer drawn before any refresh loads the ledger first', async ($, on) => {
+    world(on);
+    const ui = await $.ui.mount({ plugin: 'katharsis', surface: 'terminal', component: 'Pane', requestId: 'kdrawer', props: paneProps });
+    expect(await rowCodes(ui)).toContain('F2');
+  });
+
   test('the band drops the old session after /clear and draws the new one', BAND_ON, async ($, on) => {
     const w = world(on);
     await $.session.start(START);
