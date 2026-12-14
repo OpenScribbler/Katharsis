@@ -52,8 +52,9 @@ BLOCKING="Let me check the fixture. The fixture predates the schema, so the test
 # repairs that append: an opener already read cannot be un-read by adding lines.
 SYCOPHANT="You're absolutely right. The fixture predates the schema, so the test fails."
 
-# Trips r19 (MV1, no command) and r20 (MV2 points away), both capture-only.
-USERSTEP="$(printf 'Two steps are yours.\n\nMV1 - **Restart the sessions** - they still run the old hooks.\n\nMV2 - **Merge it** - run `gh pr merge 1` as before.')"
+# Trips r19 (MV1, no command), r20 (MV2 points away), and r21 (MV3 builds its
+# command with git -C), all capture-only.
+USERSTEP="$(printf 'Two steps are yours.\n\nMV1 - **Restart the sessions** - they still run the old hooks.\n\nMV2 - **Merge it** - run `gh pr merge 1` as before.\n\nMV3 - **Check it** - run `git -C ~/src/app status`, and it is clean.')"
 
 # 0. the user-step rules capture and never hold
 run "$USERSTEP" false
@@ -229,10 +230,11 @@ rule_rows() { # the capture-only rules reach the row, and no row carries reply t
   send "$USERSTEP"
   check "a user step with no command is recorded" "$(field -1 'r["rules"].get("r19-user-step-no-command")')" "1"
   check "a user step that points away is recorded" "$(field -1 'r["rules"].get("r20-user-step-points-away")')" "1"
+  check "a user step built the clever way is recorded" "$(field -1 'r["rules"].get("r21-user-step-clever-command")')" "1"
   # Checked after every row is written, the r18 and user-step rows included.
   if grep -qE 'fix is in|Jira key|DOCS-412|Where is the hook' "$ROWS"; then echo "FAIL rows carry no reply text"; FAIL=$((FAIL+1)); else PASS=$((PASS+1)); fi
   # The user-step rules' rows carry counts only, never the step's title, body, or command.
-  for s in 'Restart the sessions' 'old hooks' 'gh pr merge' 'as before'; do
+  for s in 'Restart the sessions' 'old hooks' 'gh pr merge' 'as before' 'git -C'; do
     if grep -qF "$s" "$ROWS"; then echo "FAIL user-step rows carry no reply text: $s"; FAIL=$((FAIL+1)); else PASS=$((PASS+1)); fi
   done
 }

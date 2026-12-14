@@ -9,6 +9,12 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
 
 ### Changed
 
+- A step only you can take, an `MV` line, now gives its commands as a plain list: one command per
+  line in a fenced block under the line, in the order to run them, starting with a `cd` when the
+  directory matters, each in its simplest literal form with no `$(...)`, `git -C`, or `!` prefix.
+  Click steps go in a numbered list under the line instead of `1) ...; 2) ...` in its body, and the
+  ledger keeps that list in the step's drawer card. Steps packed inline, and commands built with
+  `$(...)`, `git -C`, or `!`, are now counted in `replies.jsonl` and never hold a reply.
 - A step only you can take, an `MV` line, that works only after the session's own owed work
   lands, such as a command a coming release adds, now waits for the reply that reports that work
   done, instead of going out beside the next actions it depends on. Steps that wait on a reviewer

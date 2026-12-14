@@ -164,10 +164,16 @@ exactly that. A reply this short needs no headings, and nothing describes the pr
 > that need it fail at setup.
 >
 > MV1 - **Export a staging token, then re-run the suite** - the 3 setup failures clear once
-> the variable is set; `npm run test:integration`
+> the variable is set; the first command prompts for the token without echoing it
+> ```
+> read -rsp 'Staging token: ' STAGING_API_TOKEN
+> export STAGING_API_TOKEN
+> npm run test:integration
+> ```
 
-A block stated as a block, and the one step only the user can take as an `MV` line with the
-command last. Two lines, because nothing else changes what they do next.
+A block stated as a block, and the one step only the user can take as an `MV` line with its
+commands in a block under it, one per line. Nothing else goes in, because nothing else changes
+what they do next.
 
 ### Work with items to track
 

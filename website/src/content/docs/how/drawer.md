@@ -113,8 +113,9 @@ While no section lists one, the line waits.
 Its **send** posts all of them as one message, one answer per line, including any the list does not show.
 A card's own **send** posts that question alone.
 A finding's card lists the codes that cite it.
-A step only you can take, an `MV` line, carries its command in the line, or in a fenced block directly under it.
-The ledger keeps that block with the step, up to 20,000 characters, and the step's card shows it in a frame with a **copy command** button, which puts the whole block on your clipboard and says so in a toast.
+A step only you can take, an `MV` line, carries one command in the line, or several in a fenced block directly under it, one per line in the order to run them, starting with a `cd` when the directory matters.
+Steps that are clicks go in a numbered list written `1.`, `2.`, starting on the line right under it, and the ledger keeps each step as a line of the card's body.
+The ledger keeps the command block with the step, up to 20,000 characters, and the step's card shows it in a frame with a **copy command** button, which puts the whole block on your clipboard and says so in a toast.
 A longer block keeps its whole lines up to that cap, and its card says it was cut and offers no copy, even when no whole line fit, so copy that command from the reply.
 
 ## Autonomy suggestion

@@ -1133,13 +1133,315 @@ One step is yours.
 MV1 - **Log in to GitHub** - run `gh auth login`, and `gh auth status` then names you.
 EOF
 
-check "r19 spares numbered steps" 0 "hits=0" "r19" <<'EOF'
+}
+
+user_steps_lists() {
+# --- r19, r21: steps packed inline or as a list, and commands built the clever way
+check "r19 flags steps packed inline" 1 "r19-user-step-no-command" "r20" <<'EOF'
 One step is yours.
 
 MV1 - **Restart each session** - in its pane 1) type /exit and press Enter; 2) run claude
 --continue there, and the conversation reopens.
 EOF
 
+check "r19 spares a numbered list directly under" 0 "hits=0" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Restart each session** - the conversation reopens
+1. Type /exit and press Enter.
+
+2. Run claude --continue there.
+EOF
+
+check "r19 flags a bulleted list under" 1 "r19-user-step-no-command" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Restart each session** - the conversation reopens
+- Type /exit and press Enter.
+EOF
+
+}
+
+user_steps_r21() {
+# --- r21: commands built the clever way
+check "r21 flags a substitution in the block" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Drop the stash** - git stash list then prints nothing
+
+```
+git stash drop "$(git stash list | grep -m1 slice | cut -d: -f1)"
+```
+EOF
+
+check "r21 flags git -C in a code span" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Delete the branch** - run `git -C ~/src/app branch -d old`, and git branch no longer lists it
+EOF
+
+check "r21 flags a bang-prefixed command" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Delete the branch** - git branch no longer lists it
+```
+! git branch -d old
+```
+EOF
+
+check "r21 spares a substitution named in the body's prose" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Drop it** - the $(...) form is gone; run `git stash drop stash@{0}`
+EOF
+
+check "r21 spares plain literal commands" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Drop the stash and branch** - git branch no longer lists old
+```
+cd ~/src/app
+git stash drop stash@{0}
+git branch -d old
+```
+
+Prose after the block, with $(x) in it, is not the step's.
+EOF
+
+}
+
+user_steps_attach() {
+# --- r19, r21: what belongs to a step, read the way ledger-stop.sh reads it
+check "r21 flags steps packed inline around code spans" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Restart** - 1) type `/exit`; 2) run `claude --continue`, and it reopens
+EOF
+
+check "r19 flags a list after a blank line" 1 "r19-user-step-no-command" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Restart Claude** - it loads the hooks
+
+1. The fix ships in 0.14.
+EOF
+
+check "r19 flags a listed MV line whose next item is coded" 1 "r19-user-step-no-command" "r21" <<'EOF'
+Two steps are yours.
+
+1. MV1 - **Restart Claude** - it loads the new hooks
+2. MV2 - **Log in** - run `gh auth login`, and `gh auth status` names you
+EOF
+
+check "r21 reads a fence after a step list" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - it prints a clean status
+1. Open a terminal.
+
+```
+git -C ~/a status
+```
+EOF
+
+check "r21 flags a substitution in a code span" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Print the folder** - run `echo $(pwd)`, and it prints the path
+EOF
+
+check "r21 flags git -C in the block" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - it prints a clean status
+```
+git -C ~/src/app status
+```
+EOF
+
+check "r21 stops at a longer closing fence" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Build it** - make prints done
+```
+make all
+````
+
+Prose after the block names $(date), and it is not the step's.
+EOF
+}
+
+user_steps_fences() {
+# --- r19, r21: each guard on its own, and a fence after a step list
+check "r19 flags a listed MV line with an uncoded item under it" 1 "r19-user-step-no-command" "r21" <<'EOF'
+One step is yours.
+
+1. MV1 - **Restart Claude** - it loads the hooks
+2. I rebuild the cache after that.
+EOF
+
+check "r19 flags an MV line with a coded item directly under it" 1 "r19-user-step-no-command" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Restart Claude** - it loads the hooks
+1. F2 - **a finding** - the cache is stale
+EOF
+
+check "r21 reads a fence directly under the last step" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check** - it is clean
+1. Open a terminal.
+```
+git -C ~/a status
+```
+EOF
+
+check "r21 reads a fence under a wrapped step" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check** - it is clean
+1. Open a terminal in the
+   project folder.
+```
+git -C ~/a status
+```
+EOF
+}
+
+user_steps_spans() {
+# --- r19, r21: code spans in click steps, nested fences, and what r21 leaves alone
+check "r21 reads code spans in click steps" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - it prints a clean status
+1. Open a terminal.
+2. Run `git -C ~/src/app status`.
+EOF
+
+check "r21 reads a double-backtick span" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - run ``echo `git -C ~/src/app status` ``, and it prints the status
+EOF
+
+check "r21 flags git with a -c option before -C" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - run `git -c color.ui=always -C ~/src/app status`, and it is clean
+EOF
+
+check "r21 flags git with a global option before -C" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - run `git --no-pager -C . status`, and it is clean
+EOF
+
+check "r21 flags a bang prefix in a code span" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Check the folder** - run `! git status`, and it is clean
+EOF
+
+check "r21 flags packed steps with no code span" 1 "r21-user-step-clever-command" "r20" <<'EOF'
+One step is yours.
+
+MV1 - **Approve it** - 1) open Settings; 2) click Approve, and it shows enabled
+EOF
+
+}
+
+user_steps_spared() {
+# --- r19, r21: what r21 leaves alone, and nested fences
+check "r21 leaves packed-looking text inside a code span" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Print it** - run `echo "item 1) first; 2) second"`, and it prints both
+EOF
+
+check "r21 reads past a fence nested in a step list" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Enable the hook** - the status line shows on
+1. Open Settings.
+2. Run this in a terminal:
+   ```
+   cd ~/src/app
+   ```
+   Then press Enter.
+3. Run `git -C ~/src/app status`.
+EOF
+
+check "r19 flags an MV line with a question directly under it" 1 "r19-user-step-no-command" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Restart Claude** - it loads the hooks
+1. ❓ **Q1** - **Proceed?** - the release waits on it
+EOF
+
+check "r21 reads a second fence among the steps" 1 "r21-user-step-clever-command" "r19" <<'EOF'
+One step is yours.
+
+MV1 - **Build it** - it prints done
+1. Run this:
+   ```
+   cd ~/src/app
+   ```
+2. Then this:
+   ```
+   git -C ~/src/app pull
+   ```
+EOF
+
+check "r21 leaves prose after a fence at the margin" 0 "hits=0" "r21" <<'EOF'
+One step is yours.
+
+MV1 - **Build it** - it prints done
+1. Open a terminal.
+```
+make all
+```
+then `git -C . status` is how I checked it.
+EOF
+
+}
+
+user_steps_counts() {
+# --- r21: quoted examples and one hit per step
+check "r21 leaves an MV line quoted inside a fence" 0 "hits=0" "r21" <<'EOF'
+The old form looked like this.
+
+```
+MV1 - **Check** - run `git -C ~/a status`
+```
+EOF
+
+check "r21 counts each step built the clever way" 1 "hits=2" "r19" <<'EOF'
+Two steps are yours.
+
+MV1 - **Check a** - run `git -C ~/a status`, and it is clean
+
+MV2 - **Check b** - run `git -C ~/b status`, and it is clean
+EOF
+
+check "r21 names the first clever step" 1 "MV1 - **Check a**" "r19" <<'EOF'
+Two steps are yours.
+
+MV1 - **Check a** - run `git -C ~/a status`, and it is clean
+
+MV2 - **Check b** - run `git -C ~/b status`, and it is clean
+EOF
+
+check "r21 names the second clever step" 1 "MV2 - **Check b**" "r19" <<'EOF'
+Two steps are yours.
+
+MV1 - **Check a** - run `git -C ~/a status`, and it is clean
+
+MV2 - **Check b** - run `git -C ~/b status`, and it is clean
+EOF
+}
+
+user_steps_blocks() {
 check "r19 spares a block directly under" 0 "hits=0" "r19" <<'EOF'
 One step is yours.
 
@@ -1238,12 +1540,12 @@ EOF
 }
 
 user_steps_3() {
-check "r19 flags steps written as a list under the line" 1 "r19-user-step-no-command" "r20" <<'EOF'
+check "r19 flags a 1) list under the line" 1 "r19-user-step-no-command" "r20" <<'EOF'
 One step is yours.
 
 MV1 - **Restart Claude** - it then loads the new hooks
-1. Quit it
-2. Reopen it
+1) Quit it
+2) Reopen it
 EOF
 
 check "r19 a fence after a separate paragraph is not the step's" 1 "r19-user-step-no-command" "r20" <<'EOF'
@@ -1380,6 +1682,14 @@ r18_fact_question_2
 r18_fact_question_3
 r7_withdrawn_forms
 user_steps_1
+user_steps_lists
+user_steps_r21
+user_steps_attach
+user_steps_fences
+user_steps_spans
+user_steps_spared
+user_steps_counts
+user_steps_blocks
 user_steps_2
 user_steps_3
 user_steps_4
