@@ -7,6 +7,13 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
 
 ## [Unreleased]
 
+### Changed
+
+- A step only you can take, an `MV` line, that works only after the session's own owed work
+  lands, such as a command a coming release adds, now waits for the reply that reports that work
+  done, instead of going out beside the next actions it depends on. Steps that wait on a reviewer
+  or on your own earlier steps go out as before.
+
 ## [0.13.0] - 2026-11-19
 
 ### Changed

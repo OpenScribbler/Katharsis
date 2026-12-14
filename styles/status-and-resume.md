@@ -69,7 +69,8 @@ Check the current state before writing. Then:
    `S` for where it stands, `AT` for anything you changed this turn with the check that
    proves it, `NA` for work you will carry out without further input, `W` for work in
    flight that reports back on its own, and `MV` for a step only the user can take, with
-   the exact command. One owed action is a sentence. Put the deliverable in the reply
+   the exact command. A step that works only after an `NA` of yours lands stays inside
+   that `NA` until the reply that reports it done, so the user never runs it too early. One owed action is a sentence. Put the deliverable in the reply
    rather than in a file you name.
 3. **`## Questions`**, last, only when a call is the user's under the output style's test.
 
