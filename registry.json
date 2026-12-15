@@ -3,8 +3,8 @@
   "manifest_uri": "https://raw.githubusercontent.com/OpenScribbler/Katharsis/moat-registry/registry.json",
   "name": "katharsis-registry",
   "operator": "Holden Hewett",
-  "updated_at": "2026-12-14T19:07:50Z",
-  "expires": "2026-12-17T19:07:50Z",
+  "updated_at": "2026-12-15T00:29:56Z",
+  "expires": "2026-12-18T00:29:56Z",
   "self_published": true,
   "registry_signing_profile": {
     "issuer": "https://token.actions.githubusercontent.com",
@@ -17,9 +17,9 @@
       "type": "skill",
       "content_hash": "sha256:c82fab9331c6e522f44f2c097d00eacd65598707b12cf806a0f3133e9afa449d",
       "source_uri": "https://github.com/OpenScribbler/Katharsis",
-      "attested_at": "2026-12-14T19:07:39Z",
+      "attested_at": "2026-12-15T00:29:49Z",
       "private_repo": false,
-      "rekor_log_index": 4405085390,
+      "rekor_log_index": 4409775377,
       "signing_profile": {
         "issuer": "https://token.actions.githubusercontent.com",
         "subject": "https://github.com/OpenScribbler/Katharsis/.github/workflows/moat-publisher.yml@refs/heads/main"
@@ -31,9 +31,9 @@
       "type": "skill",
       "content_hash": "sha256:6ce2a1255b4bd83373fdd43e160cfce02465568f195c44d4131d1f1282ede4f3",
       "source_uri": "https://github.com/OpenScribbler/Katharsis",
-      "attested_at": "2026-12-14T19:07:41Z",
+      "attested_at": "2026-12-15T00:29:51Z",
       "private_repo": false,
-      "rekor_log_index": 4405085918,
+      "rekor_log_index": 4409775476,
       "signing_profile": {
         "issuer": "https://token.actions.githubusercontent.com",
         "subject": "https://github.com/OpenScribbler/Katharsis/.github/workflows/moat-publisher.yml@refs/heads/main"
@@ -45,9 +45,9 @@
       "type": "skill",
       "content_hash": "sha256:d658907f5c6188b775ddb92d237e6a4f90906aa72f47a37003e4ac96f487373a",
       "source_uri": "https://github.com/OpenScribbler/Katharsis",
-      "attested_at": "2026-12-14T19:07:42Z",
+      "attested_at": "2026-12-15T00:29:52Z",
       "private_repo": false,
-      "rekor_log_index": 4405086396,
+      "rekor_log_index": 4409775597,
       "signing_profile": {
         "issuer": "https://token.actions.githubusercontent.com",
         "subject": "https://github.com/OpenScribbler/Katharsis/.github/workflows/moat-publisher.yml@refs/heads/main"
@@ -59,9 +59,9 @@
       "type": "skill",
       "content_hash": "sha256:e49ade26503c6888a70826b48947874e1bf024edf716520414e7e7a9e5073635",
       "source_uri": "https://github.com/OpenScribbler/Katharsis",
-      "attested_at": "2026-12-14T19:07:44Z",
+      "attested_at": "2026-12-15T00:29:53Z",
       "private_repo": false,
-      "rekor_log_index": 4405086894,
+      "rekor_log_index": 4409775660,
       "signing_profile": {
         "issuer": "https://token.actions.githubusercontent.com",
         "subject": "https://github.com/OpenScribbler/Katharsis/.github/workflows/moat-publisher.yml@refs/heads/main"
@@ -73,9 +73,9 @@
       "type": "skill",
       "content_hash": "sha256:cbd34f0ec8bc41cda284899daffd05368a32f86bdc669c863396f3e677b2386a",
       "source_uri": "https://github.com/OpenScribbler/Katharsis",
-      "attested_at": "2026-12-14T19:07:46Z",
+      "attested_at": "2026-12-15T00:29:54Z",
       "private_repo": false,
-      "rekor_log_index": 4405087481,
+      "rekor_log_index": 4409775757,
       "signing_profile": {
         "issuer": "https://token.actions.githubusercontent.com",
         "subject": "https://github.com/OpenScribbler/Katharsis/.github/workflows/moat-publisher.yml@refs/heads/main"
@@ -87,9 +87,9 @@
       "type": "output-style",
       "content_hash": "sha256:9fe80f3d82661f056813af6b77e6ffb6b0318f3c111522539576bf94b4369a6d",
       "source_uri": "https://github.com/OpenScribbler/Katharsis",
-      "attested_at": "2026-12-14T19:07:47Z",
+      "attested_at": "2026-12-15T00:29:55Z",
       "private_repo": false,
-      "rekor_log_index": 4405087791,
+      "rekor_log_index": 4409775841,
       "signing_profile": {
         "issuer": "https://token.actions.githubusercontent.com",
         "subject": "https://github.com/OpenScribbler/Katharsis/.github/workflows/moat-publisher.yml@refs/heads/main"
@@ -101,9 +101,9 @@
       "type": "output-style",
       "content_hash": "sha256:5ae726a406092d707adfc7635abde3d1294fd7f8b8399ece405f39230e05d33e",
       "source_uri": "https://github.com/OpenScribbler/Katharsis",
-      "attested_at": "2026-12-14T19:07:49Z",
+      "attested_at": "2026-12-15T00:29:56Z",
       "private_repo": false,
-      "rekor_log_index": 4405088234,
+      "rekor_log_index": 4409775947,
       "signing_profile": {
         "issuer": "https://token.actions.githubusercontent.com",
         "subject": "https://github.com/OpenScribbler/Katharsis/.github/workflows/moat-publisher.yml@refs/heads/main"
