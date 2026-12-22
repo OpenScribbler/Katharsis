@@ -8,8 +8,9 @@
 A status check, an approval, a bug report, and a request for a diagnosis each want a different
 reply. Claude Code answers all four with the same shape: a paragraph of narration, the answer
 somewhere in the middle, and an offer at the end. Katharsis makes the model classify your message
-into one of 11 exchange types before it writes, read a guidance file for that type, and shape the
-reply to it: what opens the reply, what stays out, and how long it may run.
+into one of 11 exchange types before it writes and shape the reply by that type's card: what opens
+the reply, what stays out, and how long it may run. The full guidance file for each type is there for
+the turns the card leaves unclear.
 
 ![A two-turn exchange about a rounding rule, answered by Claude Opus 5 under Claude Code's default style, left, and under Katharsis, right](demo/media/demo-opus-5.gif)
 
@@ -158,9 +159,11 @@ stores the name in the session record. `claude plugin test .` runs the module's 
 ## How it works
 
 1. **You send a message.** The prompt hook reads which output style is active and, when it
-   is Katharsis, prints the classify-then-read instruction into the model's context along with the
-   next free code numbers from the ledger. Claude Code names the active style itself on every turn,
-   and this instruction is what keeps the classification step from fading over a long session.
+   is Katharsis, adds only what changed or what a compaction dropped. Every line it adds stays in
+   the context for the rest of the session, so it repeats nothing: a message you did not type, such
+   as a task notification, is stamped with the type it inherits and gets no line at all. On the
+   session's first typed message, and after a compaction, it adds the next free code numbers from
+   the ledger and the option lines below.
    When the model changes to one that takes a different note, and after a compaction, the hook
    also attaches a short note for Fable, Opus, or Sonnet from `styles/models/`, correcting the
    leans Anthropic's prompting guide names for that model. A note named for the version, such as
@@ -174,21 +177,29 @@ stores the name in the session record. `claude plugin test .` runs the module's 
    records the answer, which closes the question in the drawer. It names the questions still
    open, and one that has gone the [question recheck](#question-recheck) count of your messages
    unanswered goes on its own `Recheck` line with its date and title, so the model checks it is
-   still worth asking. At the `standard` or `autonomous`
-   [autonomy level](#autonomy-level), the hook adds one line naming the level. At the `sketch` or
-   `rich` [richness level](#richness-level), it adds one line naming that level and attaches the
-   sketch rules from `styles/richness/sketches.md` when the session has not had them, after a compaction,
-   and when the level returns from `text`. With the [Claude Motion](#claude-motion) option off, it
-   adds one line at every richness level saying no reply uses Motion.
+   still worth asking. The first typed message that has an open question, or that answers a
+   question round, also gets the full question rules from `styles/attach/questions.md`, once. At
+   the `standard` or `autonomous` [autonomy level](#autonomy-level), the hook adds one line naming
+   the level and attaches `styles/attach/calls.md`, which says what the level moves. At the `sketch`
+   or `rich` [richness level](#richness-level), it adds one line naming that level and attaches the
+   sketch rules from `styles/richness/sketches.md`. With the [Claude Motion](#claude-motion) option
+   off, it adds one line at every richness level saying no reply uses Motion. Each of these goes out
+   once per session, again after a compaction, and again when `/config` changes the option, and the
+   hook records what it sent in `.attached-<session>`.
 2. **The model classifies the message** with the cue table in the style, then runs
-   `scripts/katharsis-exchange-style.sh <type>`. The script prints the guidance file for that type,
-   so running it is the read, and stamps the type for the Stop hook. It never classifies; that
-   judgment stays with the model. An unknown type exits non-zero and prints the valid set.
-3. **The model writes the reply** under that file's Shape, Ceiling, and Verification sections.
+   `scripts/katharsis-exchange-style.sh <type>` in the same request as its first other tool call,
+   so the stamp costs no extra round trip. The script stamps the type for the Stop hook and prints
+   one line; with `--full` it prints the type's guidance file without its cues. A reply that makes
+   no tool call runs no script. The script never classifies; that judgment stays with the model. An
+   unknown type exits non-zero and prints the valid set.
+3. **The model writes the reply** under the type's card in the style: its opening, its exclusions,
+   and its ceiling.
 4. **The Stop hooks run.** One checks the stamp and, when a turn skipped the classification
-   step, appends one JSON line to `telemetry/gate-misses.jsonl` with no message text. The script
-   prints an `=== END: <type> ===` line after the guidance, and a stamped turn whose output lacks
-   it, because a `| head` cut it short, is counted there as truncated. The second
+   step, appends one JSON line to `telemetry/gate-misses.jsonl` with no message text. A typed turn
+   that made no tool call is counted there as carded, since the style tells the model to answer it
+   from the card without the script. The script prints an `=== END: <type> ===` line last, and a
+   stamped turn whose `--full` output lacks it, because a `| head` cut it short, is counted there as
+   truncated. The second
    parses every coded item out of the reply and writes it to `ledger/<project>/<session>.jsonl`,
    and holds the reply once when it gives a code a different claim than the one on file with no
    `E` line naming that code. The third reads the finished reply and holds it once when it opens by
@@ -415,9 +426,9 @@ repo's conventions, or preferences you stated earlier. Deleting data it did not 
 force-pushing shared history wait for your own words at every level, and no level's additions
 include a force-push, even to a branch the work created.
 
-At `standard` or `autonomous`, `hooks/register.ts` adds one line to each turn's context naming the
-level, and the style's "Autonomy level" section, in both `output-styles/` files, says what the
-level moves. At `guided`, the hook adds nothing. At every level, the model checks the repo's
+At `standard` or `autonomous`, `hooks/register.ts` adds one line naming the level and attaches
+`styles/attach/calls.md`, which says what the level moves, on the session's first typed message and
+again after a compaction. At `guided`, the hook adds nothing. At every level, the model checks the repo's
 conventions before asking. Beyond what the level itself lets go ahead, neither `standard` nor
 `autonomous` widens a permission you gave for a named action past the actions and repos it names.
 Your own instruction files and the repo's win where they disagree with what `standard` or
@@ -443,9 +454,9 @@ setting's key is `katharsis.richness`.
 At `sketch` and `rich`, the content decides whether a sketch appears: a reply whose point has no
 shape carries none, a shape that a numbered list or a table carries gets that list or table, the
 answer line stays prose, and a sketch never repeats a fact the prose states.
-At `sketch` or `rich`, `hooks/register.ts` adds one line to each turn's context naming the level.
-It also attaches the sketch rules in `styles/richness/sketches.md` on the first turn at either level, again
-after a compaction, whose summary drops them, and again when the level returns from `text`; the
+At `sketch` or `rich`, `hooks/register.ts` adds one line naming the level and attaches the sketch
+rules in `styles/richness/sketches.md`, on the session's first typed message, again after a
+compaction, whose summary drops them, and again when the level changes in `/config`; the
 file `.sketches-<session>` in `~/.claude/katharsis-data/` records that they went out. At `text`, the
 hook adds nothing for this option, and neither output style carries sketch rules at any level beyond
 the question-round section's pointer to `styles/richness/sketches.md` for a question page.
@@ -475,8 +486,8 @@ rendered diagram cannot show, such as a TUI flow, or an animation you ask for, w
 carries it. A local video comes first, because it costs no plan usage and stays on your machine. Each
 animation publishes a private artifact and counts against your plan usage. The option is on by default: open `/config`, search for
 `motion`, and turn off the Claude Motion row to keep Motion out of Katharsis replies; the setting's key is
-`katharsis.motion`. With the option off, `hooks/register.ts` adds one line to each turn's context,
-at every richness level, saying no reply uses Motion, even one you ask for, and that a reply
+`katharsis.motion`. With the option off, `hooks/register.ts` adds one line on the session's first
+typed message and after a compaction, at every richness level, saying no reply uses Motion, even one you ask for, and that a reply
 declining an animation says the option is off. With the option on, the hook adds nothing, and with
 no Motion type offered, `rich` behaves as it does without the option.
 
@@ -608,7 +619,7 @@ reference codes out, and only you can run it. To let the model run it, copy both
 |---|---|---|
 | `~/.claude/katharsis` | A symlink to the plugin's install directory, remade at every session start | Follows the plugin |
 | `~/.claude/katharsis-data/ledger/` | One JSONL file per session, keyed by project | Yours; outlives the plugin |
-| `~/.claude/katharsis-data/telemetry/` | `gate-misses.jsonl`, one line per skipped, inherited, or truncated classification; `replies.jsonl`, one line per reply with the full model id, the last exchange type stamped, the word count, whether its last line outside `## Questions` asks, and a count per detector rule, with a hold's repair on its own line; `decisions.jsonl` and `headings.jsonl`, counts per reply; `drift.jsonl`, one line per renumbered code; no message text in any of them | Yours; outlives the plugin |
+| `~/.claude/katharsis-data/telemetry/` | `gate-misses.jsonl`, one line per skipped, carded, inherited, or truncated classification; `replies.jsonl`, one line per reply with the full model id, the last exchange type stamped, the word count, whether its last line outside `## Questions` asks, and a count per detector rule, with a hold's repair on its own line; `decisions.jsonl` and `headings.jsonl`, counts per reply; `drift.jsonl`, one line per renumbered code; no message text in any of them | Yours; outlives the plugin |
 | `~/.claude/katharsis-data/sessions/` | One JSON record per session: its folder, branch, handoff parent, start and last-prompt times, each Katharsis version that ran it, and a model-written title, with its transcript path beside it in `<id>.transcript` and `<id>.transcript-seen` once that file existed | Yours; outlives the plugin |
 | `~/.claude/katharsis-data/detections/` | One JSONL file per session, readable only by you: each mistake a check found, with its kind, certainty, and up to 300 characters of the command, result, or reply sentence it rests on | Yours; outlives the plugin |
 | `~/.claude/katharsis-data/clobbered/` | The earlier copy of each file a Bash call replaced unread, one folder per session, readable only by you; no new copy once it holds 64 MiB | Yours; outlives the plugin |
@@ -649,11 +660,12 @@ full list of what 0.3.0 removed.
 
 | Path | Kind | What it does |
 |---|---|---|
-| `output-styles/katharsis.md`, `katharsis-coding.md` | Output styles | The classification table, the reference codes, the question form. One body, two frontmatters. |
+| `output-styles/katharsis.md`, `katharsis-coding.md` | Output styles | The classification table, a card per type, the reference codes, the question form. One body, two frontmatters. |
+| `styles/attach/*.md` | Attached sections | The full question rules and the autonomy levels, attached by the prompt hook when their trigger holds, once per session. |
 | `styles/*.md` | Guidance files | One per exchange type: cues, ceiling, shape, ambiguities, verification, examples. `README.md` holds the shared rules. |
 | `styles/models/*.md` | Model notes | One per model family, or per version where a version needs its own, attached by the prompt hook when the note changes and after a compaction. |
 | `styles/richness/sketches.md` | Sketch rules | The rules for an inline text sketch, for a rendered diagram of a shape too dense for one, for a question round's page, for a local video, and for Claude Motion animations, attached by the prompt hook at the `sketch` or `rich` richness level. Its question-page rules apply at every level. Not an exchange type. |
-| `scripts/katharsis-exchange-style.sh` | Script | Prints a type's guidance file and stamps the type. The model runs it once per typed turn. |
+| `scripts/katharsis-exchange-style.sh` | Script | Stamps the type and prints one line, or with `--full` the type's guidance file. The model runs it beside its first other tool call on a typed turn. |
 | `scripts/katharsis-artifact.sh`, `assets/pages/` | Script | At the `rich` richness level, renders a diagram too dense for an inline sketch with D2 or the Mermaid CLI, writes it as an HTML page under `~/.claude/katharsis-data/pages/` with the Flexoki stylesheet and theme toggle from `assets/pages/`, and opens it. With no renderer, or when a render fails, it says so and the reply draws an inline sketch instead. At any level, it also writes the page for a question round when your message asks for one, and refuses a body that holds a script or a remote reference. For video, it names the installed video tool, reserves a video file there for vhs, ffmpeg, or Remotion to write, and opens the video; it never runs the video tool. |
 | `hooks/register.ts` | Hooks module | The prompt hook: the per-turn reminder, the active-session marker, the handoff chain link, the session record, the answers to the latest Questions round, the next free code numbers, the autonomy level when it is not `guided`, the richness level and the sketch rules when it is not `text`, the Claude Motion off line when that option is off, and a `Recheck` line for each open question at or past the question recheck count. Under a bare `outputStyle` of `Katharsis` or `Katharsis coding` that no output style file of your own goes by, it adds only a line on the session's first turn naming the qualified style to pick; a bare name such a file goes by counts as Katharsis. |
 | `hooks/ledger.ts`, `session.ts`, `answers.ts`, `suggest.ts`, `style.ts` | Hooks module | The ledger reader the prompt hook, the drawer, and `kref` share; the session record; the answer parser; the agreement rate behind the autonomy suggestion; whether the output style Claude Code loaded is Katharsis, which the prompt hook and the drawer share. |

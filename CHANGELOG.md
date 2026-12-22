@@ -9,6 +9,21 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
 
 ### Changed
 
+- Katharsis now costs about 80% less of your usage to run. A replay of two months of this
+  machine's sessions priced its overhead at 82% below the current release. The output style
+  shrinks to a card per exchange type, giving each type's opening, exclusions, and ceiling, plus
+  the shared rules in short. Each guidance file stays in full for a turn whose card leaves the
+  shape unclear.
+- The routing script stamps the type and prints one line instead of the whole guidance file;
+  `katharsis-exchange-style.sh --full <type>` prints the file without its cues. The style tells
+  the model to run the script beside its first other tool call, and not at all on a reply that
+  makes no tool call. `gate-misses.jsonl` counts such a turn as `carded`, not as a miss.
+- The prompt hook no longer adds the classify and verify lines to every message, and a message you
+  did not type, such as a task notification, gets no line. The counters, autonomy, richness, and
+  Claude Motion lines go out on a session's first typed message, after a compaction, and when
+  `/config` changes the option. The full question rules and the autonomy levels move to
+  `styles/attach/` and go out once, when a question is open or answered and at the `standard` or
+  `autonomous` level.
 - A step only you can take, an `MV` line, now gives its commands as a plain list: one command per
   line in a fenced block under the line, in the order to run them, starting with a `cd` when the
   directory matters, each in its simplest literal form with no `$(...)`, `git -C`, or `!` prefix.
