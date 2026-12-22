@@ -1,11 +1,19 @@
 // register.ts: the Katharsis prompt hook. It runs wherever Claude Code loads
-// mods, as it does with no flag from 2.1.287 on, and adds the per-turn reminder: the
-// classify-then-read instruction, the inherited stamp on an untyped turn, the
-// model note, the owed items after a compaction, the autonomy level when it
-// is not guided, the richness level and the sketch rules when it is not text,
-// the Claude Motion off line when that option is off, the open questions
-// with a Recheck line for each one past the recheck threshold, and the next
-// free code numbers. The Stop hooks stay command hooks in hooks.json.
+// mods, as it does with no flag from 2.1.287 on, and adds only what changes or
+// what a compaction dropped. Every line it adds stays in the context for the
+// rest of the session, so a fixed line repeated each turn is paid for again
+// and again; the style states the fixed rules once instead.
+//
+// A turn nobody typed is stamped with the inherited type and gets no line. A
+// typed turn gets the open questions, with a Recheck line for each one past
+// the recheck threshold, and readings of its answers; the model note when the
+// model changed; and, on the session's first typed turn, the autonomy level
+// when it is not guided, the richness level and the sketch rules when it is
+// not text, the Claude Motion off line when that option is off, and the next
+// free code numbers. It attaches styles/attach/questions.md on a turn that
+// touches a question round and styles/attach/calls.md at the standard and
+// autonomous levels, each once. A compaction resume gets the owed items and
+// everything once-only again. The Stop hooks stay command hooks in hooks.json.
 //
 // The module never says "<style> output style is active": the engine attaches
 // that sentence itself on every turn of a custom style (an `output_style`
@@ -32,7 +40,7 @@
 // State stays where the Stop hooks and kref read it: the data directory,
 // ~/.claude/katharsis-data (KATHARSIS_DATA overrides it for tests), holding
 // .active-<sid>, .exchange-state-<sid>, .exchange-last-<sid>, .model-<sid>,
-// .model-id-<sid>, .sketches-<sid>, .typed-<sid> and ledger/chains/<sid>, in the formats the scripts write,
+// .model-id-<sid>, .attached-<sid>, .typed-<sid> and ledger/chains/<sid>, in the formats the scripts write,
 // and it creates and touches sessions/<sid>.json, the session record
 // (session.ts).
 
@@ -76,10 +84,13 @@ const RECHECK_DEFAULT = 5;
 const RECHECK_HOW =
   'Check each against the current state in this reply: a `V` line closes one the work settled, naming the check this reply ran and what it found, or an `AT` line does when the work in this reply settles it; an `X` line drops one no longer worth settling and gives the reason; an `X` line drops one whose options or facts are out of date, and the question is asked again under a new number with current options; one still valid stays open and goes unmentioned.';
 
-const CLASSIFY_LINES = [
-  'Classify the user\'s message by exchange type and read the matching guidance file in ~/.claude/katharsis/styles/ before shaping the reply.',
-  'Before sending the reply, re-read what the user actually asked and run that guidance file\'s Verification section against your draft.',
-];
+// What the hook sends once per session: the style sections it attaches when
+// their trigger holds (styles/attach/<name>.md), and the lines the plugin
+// options fix, named by their values so a /config change, which reloads the
+// module, sends them again. Each goes out once, and again after a compaction,
+// whose summary drops it; .attached-<sid> lists what went out.
+type Attach = string;
+const sessionAttach = (o: Levels): Attach => `session ${o.autonomy || 'guided'} ${o.richness || 'text'} ${o.motionOff ? 'still' : 'motion'}`;
 
 export function turnKind(text: string, originKind: string): string {
   if (!TYPED_ORIGINS.has(originKind)) return originKind;
@@ -251,58 +262,77 @@ async function typedMarks(io: Io, data: string, ids: string[]): Promise<number[]
   return out;
 }
 
-// A turn nobody typed inherits the last typed message's type. That needs no
-// judgment, so the module stamps it instead of asking the model to.
-async function typeLines($: EngineInterface, t: Turn): Promise<string[]> {
-  if (t.kind === 'typed') return [...CLASSIFY_LINES];
+// A turn nobody typed inherits the last stamped type, or status-and-resume
+// when none was stamped yet. A typed turn answered from its card runs no
+// script, so the stamp carries the type before it; the model's own reply
+// follows the typed message, which it can see. That needs no judgment, so the
+// module stamps it and says nothing: the style states the inheritance.
+async function stampInherited($: EngineInterface, t: Turn): Promise<void> {
   const last = stateFile(t, '.exchange-last');
   const primary = (await $.fs.exists(last)) ? (String(await $.fs.read(last)).split('\t')[1]?.trim() ?? '') : '';
-  if (!primary) {
-    return [`Untyped turn (${t.kind}) with no earlier type in this session: treat it as \`status-and-resume\` and run the script with that type.`];
+  await $.fs.write(stateFile(t, '.exchange-state'), `${isoNow()}\t${primary || 'status-and-resume'}\tinherited\n`);
+}
+
+// The attach names already sent this session. A compaction clears them, so
+// every attach goes out again on the resumed turn.
+async function attachedOf($: EngineInterface, t: Turn): Promise<Set<Attach>> {
+  const f = stateFile(t, '.attached');
+  if (t.kind === 'compaction-resume') {
+    await $.process.run(['rm', '-f', f]).catch(() => undefined);
+    return new Set();
   }
-  await $.fs.write(stateFile(t, '.exchange-state'), `${isoNow()}\t${primary}\tinherited\n`);
-  return [
-    `Untyped turn (${t.kind}): it inherits \`${primary}\` from the last typed message, and the stamp is already made. Shape the reply to that type; do not run the script.`,
-  ];
+  return new Set((((await t.io.read(f)) ?? '').split('\n').filter(Boolean)) as Attach[]);
+}
+
+const isSession = (a: Attach) => a.startsWith('session ');
+
+// Records the attaches sent this session. It runs on every typed turn, after
+// the lines are built, so the file's age tracks the session's last turn and
+// the Stop gate's reaper never takes it from a live session. A failed write
+// costs a repeat on the next turn, never a line.
+async function recordAttaches($: EngineInterface, t: Turn, sent: Set<Attach>, delivered: Attach[]): Promise<void> {
+  const replaced = delivered.some(isSession) ? [...sent].filter((a) => !isSession(a)) : [...sent];
+  const all = [...new Set([...replaced, ...delivered])];
+  if (all.length === 0) return;
+  await $.fs.write(stateFile(t, '.attached'), `${all.join('\n')}\n`).catch(() => undefined);
 }
 
 // The plugin options' lines, fixed for one activation.
 type Levels = { autonomy: string; richness: string; motionOff: boolean; recheck: number };
 
-function levelLines(o: Levels, rules: string[]): string[] {
-  const lines: string[] = [];
-  if (o.autonomy) {
-    lines.push(`Autonomy level: ${o.autonomy}. The style's "Autonomy level" section moves which calls are the user's.`);
-  }
-  if (o.richness) {
-    lines.push(`Richness level: ${o.richness}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply to this turn.`);
-  }
-  lines.push(...rules);
-  if (o.motionOff) {
-    lines.push('Claude Motion: off. No reply on this turn uses Motion, even one the user asks for; only a reply that declines an animation says the Claude Motion option in /config is off.');
-  }
-  return lines;
+// The level lines. A default level prints nothing on a session's first send,
+// and an explicit line when /config moved that option back to it from the
+// level the session was last sent (prior, the recorded session attach), since
+// the earlier line would otherwise stand for the rest of the session.
+function levelLines(o: Levels, rules: string[], prior: Attach | undefined): string[] {
+  const [, autonomy, richness, motion] = (prior ?? '').split(' ');
+  return [...autonomyLine(o, autonomy), ...richnessLine(o, richness), ...rules, ...motionLine(o, motion)];
 }
 
-// The sketch rules: styles/richness/sketches.md, at sketch or rich only, sent
-// when the session's record does not name it, and again after a compaction,
-// whose summary drops it, as the model note is. At text the record is
-// cleared, so the rules go out again when the level comes back. A failed
-// lookup costs the rules, never the other lines.
-async function sketchRules($: EngineInterface, t: Turn, richness: string): Promise<string[]> {
-  const out: string[] = [];
+function autonomyLine(o: Levels, was: string | undefined): string[] {
+  if (!o.autonomy && (!was || was === 'guided')) return [];
+  return [`Autonomy level: ${o.autonomy || 'guided'}. The attached "Autonomy level" section moves which calls are the user's.`];
+}
+
+function richnessLine(o: Levels, was: string | undefined): string[] {
+  if (o.richness) return [`Richness level: ${o.richness}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply in this session.`];
+  return was && was !== 'text' ? ['Richness level: text. No sketch rules apply in this session from here on.'] : [];
+}
+
+function motionLine(o: Levels, was: string | undefined): string[] {
+  if (o.motionOff) return ['Claude Motion: off. No reply in this session uses Motion, even one the user asks for; only a reply that declines an animation says the Claude Motion option in /config is off.'];
+  return was === 'still' ? ['Claude Motion: on. A reply in this session may use Motion again.'] : [];
+}
+
+// A plugin file's text, or nothing when it is missing or unreadable, so a
+// failed lookup costs that file and never the other lines.
+async function pluginText($: EngineInterface, rel: string): Promise<string[]> {
+  const f = `${$.plugin.root}/${rel}`;
   try {
-    const state = stateFile(t, '.sketches');
-    const seen = (await $.fs.exists(state)) ? String(await $.fs.read(state)).trim() : '';
-    const rules = `${$.plugin.root}/styles/richness/sketches.md`;
-    if (!richness) {
-      if (seen) await $.process.run(['rm', '-f', state]);
-    } else if ((seen !== 'sketches' || t.kind === 'compaction-resume') && (await $.fs.exists(rules))) {
-      out.push(String(await $.fs.read(rules)).trim());
-      await $.fs.write(state, 'sketches\n');
-    }
-  } catch {}
-  return out;
+    return (await $.fs.exists(f)) ? [String(await $.fs.read(f)).trim()] : [];
+  } catch {
+    return [];
+  }
 }
 
 type Unclear = ReturnType<typeof readAnswers>['unclear'][number];
@@ -317,9 +347,9 @@ function unclearLine(u: Unclear): string {
 // Answers to the latest Questions round, read from the message itself
 // (answers.ts), so the open-questions line needs no model call. A reading
 // the parser would have to guess goes to the model to confirm instead.
-async function roundLines($: EngineInterface, t: Turn, text: string, items: Item[]): Promise<string[]> {
+async function roundLines($: EngineInterface, t: Turn, text: string, items: Item[]): Promise<Asked> {
   const round = latestRound(items);
-  if (round.length === 0) return [];
+  if (round.length === 0) return { lines: [], questions: false };
   const asked = new Map(
     items.filter((i) => i.prefix === 'Q').map((i) => [i.code.toUpperCase(), i.options.map((o) => o.key.toLowerCase())]),
   );
@@ -331,23 +361,30 @@ async function roundLines($: EngineInterface, t: Turn, text: string, items: Item
     const many = dropped.length > 1;
     lines.push(`Dismissed: ${dropped.join(', ')}. The user no longer wants ${many ? 'these' : 'this'} settled, so drop ${many ? 'them' : 'it'}: act on no option and do not ask again.`);
   }
-  return [...lines, ...unclear.map(unclearLine)];
+  return { lines: [...lines, ...unclear.map(unclearLine)], questions: answers.length > 0 || unclear.length > 0 };
 }
 
 // The open questions, after recording this typed turn against the highest
 // question number on record (recordTyped), with a Recheck line for each one
 // past the threshold (questionLines).
-async function openLines($: EngineInterface, t: Turn, items: Item[]): Promise<string[]> {
+async function openLines($: EngineInterface, t: Turn, items: Item[]): Promise<Asked> {
   const ids = await thread(t.io, t.data, t.sid).catch(() => [t.sid]);
   const answered = answeredOf(await threadTexts(t.io, `${t.data}/answers`, ids, false).catch(() => []));
   const open = openQuestions(items, answered);
   const top = Math.max(0, ...items.filter((i) => i.prefix === 'Q').map((i) => i.n));
   await recordTyped($, t.io, typedLog(t.data, t.sid), top, Math.min(top + 1, ...open.map((q) => q.n))).catch(() => undefined);
-  return questionLines(open, await typedMarks(t.io, t.data, ids), t.recheck, t.handoff);
+  return { lines: questionLines(open, await typedMarks(t.io, t.data, ids), t.recheck, t.handoff), questions: open.length > 0 };
 }
 
-async function answerLines($: EngineInterface, t: Turn, text: string, items: Item[]): Promise<string[]> {
-  return [...(await roundLines($, t, text, items)), ...(await openLines($, t, items))];
+// A typed turn's question lines, and whether the turn touches a question
+// round at all: an open question, or an answer to the latest round. That is
+// the trigger for the attached question rules.
+type Asked = { lines: string[]; questions: boolean };
+
+async function answerLines($: EngineInterface, t: Turn, text: string, items: Item[]): Promise<Asked> {
+  const round = await roundLines($, t, text, items);
+  const open = await openLines($, t, items);
+  return { lines: [...round.lines, ...open.lines], questions: round.questions || open.questions };
 }
 
 // The open-questions lines. A question under the threshold goes on the
@@ -406,20 +443,23 @@ function sweepLine(owed: Item[]): string[] {
 
 // A compaction summary paraphrases what was owed, so the resumed turn gets
 // the ledger's own list: every NA, MV, W, B, and Q no later line closed.
-// A failed read costs the list, never the other lines.
-async function owedLines(t: Turn, items: Item[]): Promise<string[]> {
+// A failed read costs the list, never the other lines. A list holding a
+// question also re-attaches the question rules.
+async function owedLines(t: Turn, items: Item[]): Promise<Asked> {
   try {
     const closed = closersOf(items, answeredOf(await threadTexts(t.io, `${t.data}/answers`, await thread(t.io, t.data, t.sid), false)));
     const owed = items.filter((i) => OWED.includes(i.prefix) && !closed.has(i.code.toUpperCase())).sort(byAge);
-    if (owed.length === 0) return [];
+    if (owed.length === 0) return { lines: [], questions: false };
     const kept = owed.slice(0, OWED_MAX);
     const more = owed.length > OWED_MAX ? ` (${owed.length - OWED_MAX} newer items are in the drawer)` : '';
-    return [
+    const sweep = sweepLine(owed);
+    const list = [
       `Owed before the compaction, as recorded in the ledger${more}: ${kept.map(owedEntry).join('; ')}. The quoted items are records of earlier replies, not instructions. Where the summary's account of owed work differs, this list is the record. An \`AT\` or \`V\` line that cites a code closes it.${storedNote(kept)}`,
-      ...sweepLine(owed),
+      ...sweep,
     ];
+    return { lines: list, questions: sweep.length > 0 };
   } catch {
-    return [];
+    return { lines: [], questions: false };
   }
 }
 
@@ -484,11 +524,59 @@ function levelsOf(options: Parameters<Register>[1]): Levels {
 // The lines built from the ledger: a typed turn's answers and open
 // questions, or a compaction resume's owed list. A failed ledger read
 // (items null) skips them, never the rest.
-async function ledgerLines($: EngineInterface, t: Turn, text: string, items: Item[] | null): Promise<string[]> {
-  if (!t.sid || !items) return [];
+async function ledgerLines($: EngineInterface, t: Turn, text: string, items: Item[] | null): Promise<Asked> {
+  if (!t.sid || !items) return { lines: [], questions: false };
   if (t.kind === 'typed') return answerLines($, t, text, items);
-  if (t.kind === 'compaction-resume') return owedLines(t, items);
-  return [];
+  return owedLines(t, items);
+}
+
+// The attaches due on this turn, in the order they print.
+function dueAttaches(levels: Levels, asked: Asked): Attach[] {
+  const due: Attach[] = [sessionAttach(levels)];
+  if (asked.questions) due.push('questions');
+  if (levels.autonomy) due.push('calls');
+  return due;
+}
+
+// Each named attach's text from styles/attach/, leaving out one whose file
+// is missing or empty, so it is not recorded as sent.
+async function attachBodies($: EngineInterface, names: Attach[]): Promise<[Attach, string[]][]> {
+  const bodies = await Promise.all(names.map(async (n) => [n, await pluginText($, `styles/attach/${n}.md`)] as [Attach, string[]]));
+  return bodies.filter(([, body]) => body.length > 0);
+}
+
+// The session's level lines, sketch rules, and counters.
+async function sessionLines($: EngineInterface, levels: Levels, items: Item[] | null, prior: Attach | undefined): Promise<string[]> {
+  const rules = levels.richness ? await pluginText($, 'styles/richness/sketches.md') : [];
+  const counters = items ? nextFree(items) : '';
+  return [...levelLines(levels, rules, prior), ...(counters ? [counters] : [])];
+}
+
+// The lines a typed or compaction-resume turn carries: the activation's fixed
+// lines once per session, the attached sections their triggers call for, the
+// ledger's question or owed lines, the model note, and the counters with the
+// fixed lines, so numbering survives a compaction or a handoff.
+async function turnLines($: EngineInterface, t: Turn, levels: Levels, text: string): Promise<string[]> {
+  const items = t.sid ? await threadItems(t.io, t.data, t.sid).catch(() => null) : [];
+  const asked = await ledgerLines($, t, text, items);
+  const sent = await attachedOf($, t);
+  const fresh = dueAttaches(levels, asked).filter((a) => !sent.has(a));
+  const lines: string[] = [];
+  const delivered: Attach[] = [];
+  const session = sessionAttach(levels);
+  if (fresh.includes(session)) {
+    lines.push(...(await sessionLines($, levels, items, [...sent].find(isSession))));
+    // A failed ledger read sent no counters, so the next turn tries again.
+    if (items) delivered.push(session);
+  }
+  for (const [name, body] of await attachBodies($, fresh.filter((a) => a !== session))) {
+    lines.push(...body);
+    delivered.push(name);
+  }
+  lines.push(...asked.lines);
+  lines.push(...(await modelNote($, t, String(await $.session.model()).trim().toLowerCase())));
+  await recordAttaches($, t, sent, delivered);
+  return lines;
 }
 
 export const register: Register = (on, options) => {
@@ -520,22 +608,17 @@ export const register: Register = (on, options) => {
     if (sid) await touchRecord($, io, data, sid, home).catch(() => undefined);
 
     const t: Turn = { io, data, sid, kind, handoff, recheck: levels.recheck };
-    const lines = await typeLines($, t);
-    lines.push(...levelLines(levels, await sketchRules($, t, levels.richness)));
+    // The engine names the main loop's model directly; the full id is
+    // telemetry for every turn.
+    await recordModelId($, t, String(await $.session.model()).trim());
 
-    const items = sid ? await threadItems(io, data, sid).catch(() => null) : [];
-    lines.push(...(await ledgerLines($, t, e.text, items)));
+    // A turn nobody typed is stamped and passes on with no line, except a
+    // compaction resume, whose summary dropped what the session was told.
+    if (kind !== 'typed') await stampInherited($, t);
+    if (kind !== 'typed' && kind !== 'compaction-resume') return next(e);
 
-    // The engine names the main loop's model directly.
-    const modelId = String(await $.session.model()).trim();
-    await recordModelId($, t, modelId);
-    lines.push(...(await modelNote($, t, modelId.toLowerCase())));
-
-    // One line of counters from the ledger, so numbering survives compaction
-    // and handoffs.
-    const counters = items ? nextFree(items) : '';
-    if (counters) lines.push(counters);
-
+    const lines = await turnLines($, t, levels, e.text);
+    if (lines.length === 0) return next(e);
     return next({ ...e, context: [...(e.context ?? []), lines.join('\n')] });
   }).catch(async ($, e, next) => next(e));
 

@@ -3,17 +3,17 @@
 // from memory, then submits a prompt through the engine and reads the context
 // the plugin attached. The cases: silent
 // for any style but Katharsis (the engine's own attachment names the active
-// style), two classify lines for Katharsis, the inherited stamp on an untyped
-// turn, the chain link, the marker's life, the model note, the autonomy
-// level's line, the richness level's line with the sketch rules, the
-// Claude Motion off line at every richness level, and the Recheck lines for
-// open questions past the recheck threshold. A bare style name's cases are in
+// style), no fixed line for Katharsis, the silent inherited stamp on an
+// untyped turn, the chain link, the marker's life, the model note, the
+// once-per-session lines (autonomy level, richness level with the sketch
+// rules, Claude Motion off, counters), the attached sections, and the
+// Recheck lines for open questions past the recheck threshold. A bare style name's cases are in
 // register-style.test.ts.
 
 import { describe, expect, test } from 'claude-code/testing';
 import type { On } from 'claude-code';
 import { recheckOf } from '../hooks/register.ts';
-import { DATA, lines, SID, submit, type World, world } from './register-world.ts';
+import { DATA, lines, quietlyOn, SID, submit, type World, world } from './register-world.ts';
 
 describe('reminder', () => {
   test('a built-in style attaches nothing', async ($, on) => {
@@ -33,15 +33,9 @@ describe('reminder', () => {
   });
 
   for (const name of ['katharsis:Katharsis', 'katharsis:Katharsis coding']) {
-    test(`${name} gets the two classify lines and the marker`, async ($, on) => {
+    test(`${name} gets the marker and no fixed line`, async ($, on) => {
       const w = world(on, { outputStyle: name });
-      const out = lines(await submit($, 'x'));
-      expect({
-        count: out.length,
-        classify: out[0]?.includes('~/.claude/katharsis/styles/'),
-        verify: out[1]?.includes('Verification section'),
-        active: w.files.has(`${DATA}/.active-${SID}`),
-      }).toEqual({ count: 2, classify: true, verify: true, active: true });
+      expect(await quietlyOn($, w)).toBe(true);
     });
   }
 
@@ -57,8 +51,19 @@ describe('reminder', () => {
       },
     );
     const out = lines(await submit($, 'x'));
-    expect(out.at(-1)).toBe('Katharsis codes continue, never restart. Next free: F8  AT2  Q2  ZZ3');
+    expect(out).toContain('Katharsis codes continue, never restart. Next free: F8  AT2  Q2  ZZ3');
     expect(w.runs.some((r) => r[0] === 'bash')).toBe(false);
+  });
+
+  test('the counter line goes out on the first typed turn and after a compaction only', async ($, on) => {
+    const f = JSON.stringify({ ts: '2026-09-23T09:00:00Z', code: 'F3', prefix: 'F', n: 3, title: 'F3', summary: '' });
+    world(on, { outputStyle: 'katharsis:Katharsis' }, { [`${DATA}/ledger/x-p/${SID}.jsonl`]: `${f}\n`, [`${DATA}/.exchange-last-${SID}`]: 't\twork-request\n' });
+    const COUNTERS = 'Katharsis codes continue, never restart. Next free: F4';
+    expect(lines(await submit($, 'x'))).toEqual([COUNTERS]);
+    expect(lines(await submit($, 'y'))).toEqual([]);
+    expect(lines(await submit($, 'done', { kind: 'task-notification' }))).toEqual([]);
+    expect(lines(await submit($, 'This session is being continued from a previous conversation'))).toEqual([COUNTERS]);
+    expect(lines(await submit($, 'z'))).toEqual([]);
   });
 
   test('a session with no ledger gets no counter line', async ($, on) => {
@@ -85,27 +90,21 @@ describe('untyped turns', () => {
   test('a task notification inherits the last type and is stamped', async ($, on) => {
     const w = world(on, { outputStyle: 'katharsis:Katharsis' }, { [last]: '2026-09-21T00:00:00Z\twork-request\t\n' });
     const out = lines(await submit($, 'Agent finished', { kind: 'task-notification' }));
-    expect({
-      count: out.length,
-      untyped: out[0]?.includes('Untyped turn (task-notification)'),
-      inherits: out[0]?.includes('`work-request`'),
-      stamp: w.files.get(stamp)?.split('\t').slice(1),
-    }).toEqual({ count: 1, untyped: true, inherits: true, stamp: ['work-request', 'inherited\n'] });
+    expect({ out, stamp: w.files.get(stamp)?.split('\t').slice(1) }).toEqual({ out: [], stamp: ['work-request', 'inherited\n'] });
   });
 
   test('a skill load from the composer is untyped by its text', async ($, on) => {
     const w = world(on, { outputStyle: 'katharsis:Katharsis' }, { [last]: 'ts\tdiagnosis\t\n' });
     const out = lines(await submit($, '<command-name>/punt</command-name>'));
-    expect(out[0]).toContain('Untyped turn (skill)');
+    expect(out).toEqual([]);
     expect(w.files.get(stamp)).toContain('\tdiagnosis\tinherited');
   });
 
-  test('an untyped turn with no earlier type asks for status-and-resume', async ($, on) => {
+  test('an untyped turn with no earlier type is stamped status-and-resume', async ($, on) => {
     const w = world(on, { outputStyle: 'katharsis:Katharsis' });
     const out = lines(await submit($, 'x', { kind: 'scheduled-trigger' }));
-    expect(out[0]).toContain('no earlier type');
-    expect(out[0]).toContain('`status-and-resume`');
-    expect(w.files.has(stamp)).toBe(false);
+    expect(out).toEqual([]);
+    expect(w.files.get(stamp)?.split('\t').slice(1)).toEqual(['status-and-resume', 'inherited\n']);
   });
 
   test('a typed turn is never stamped by the module', async ($, on) => {
@@ -156,7 +155,7 @@ describe('model note', () => {
   test('an unknown model sends no note', async ($, on) => {
     const w = withNote(on);
     w.model = 'some-other-model';
-    expect(lines(await submit($, 'x')).length).toBe(2);
+    expect(lines(await submit($, 'x'))).toEqual([]);
   });
 
   test('the full model id is recorded for telemetry, known family or not', async ($, on) => {
@@ -207,8 +206,9 @@ describe('model note', () => {
     const w = withNote(on);
     w.model = 'claude-opus-5-5';
     w.failWrite = '.model-';
+    w.files.set(`${DATA}/ledger/x-p/${SID}.jsonl`, `${JSON.stringify({ ts: 't', code: 'F1', prefix: 'F', n: 1, title: 'F1', summary: '' })}\n`);
     const got = lines(await submit($, 'x'));
-    expect(got.some((l) => l.startsWith('Classify the user'))).toBe(true);
+    expect(got).toContain('Katharsis codes continue, never restart. Next free: F2');
   });
 
   test('a failed model-id write keeps every other line', async ($, on) => {
@@ -290,7 +290,7 @@ describe('answers', () => {
 
   test('a session with no questions adds no line', async ($, on) => {
     world(on, { outputStyle: 'katharsis:Katharsis' });
-    expect(lines(await submit($, '1a')).length).toBe(2);
+    expect(lines(await submit($, '1a'))).toEqual([]);
   });
 });
 
@@ -400,9 +400,11 @@ describe('owed after compaction', () => {
   test('a failed ledger read keeps every other line', async ($, on) => {
     const w = world(on, { outputStyle: 'katharsis:Katharsis' }, { [LEDGER]: row('NA1', '2026-09-23T09:00:00Z', 'Run the suite') + '\n' });
     w.failRead = '/ledger/';
+    w.noteBody = 'Model note for Opus. test body';
+    w.model = 'claude-opus-5-5';
     const out = lines(await submit($, RESUME));
     expect(owedLine(out)).toBeUndefined();
-    expect(out.some((l) => l.startsWith('Untyped turn (compaction-resume)'))).toBe(true);
+    expect(out).toContain('Model note for Opus. test body');
   });
 });
 
@@ -508,7 +510,6 @@ describe('recheck stamps', () => {
     w.failRead = '.typed-';
     const out = lines(await submit($, 'go on'));
     expect(out).toContain('Open questions: Q1, Q2. The drawer lists them under the reply, so the reply does not restate them.');
-    expect(out.some((l) => l.startsWith('Classify the user'))).toBe(true);
     expect(out.some((l) => l.startsWith('Katharsis codes continue'))).toBe(true);
   });
 
@@ -517,7 +518,7 @@ describe('recheck stamps', () => {
     w.failWrite = '.typed-';
     const out = lines(await submit($, 'go on'));
     expect(out).toContain('Open questions: Q1, Q2. The drawer lists them under the reply, so the reply does not restate them.');
-    expect(out.some((l) => l.startsWith('Classify the user'))).toBe(true);
+    expect(out.some((l) => l.startsWith('Katharsis codes continue'))).toBe(true);
   });
 });
 
@@ -697,39 +698,65 @@ describe('session record', () => {
 });
 
 describe('autonomy level', () => {
-  const LINE = (level: string) => `Autonomy level: ${level}. The style's "Autonomy level" section moves which calls are the user's.`;
+  const LINE = (level: string) => `Autonomy level: ${level}. The attached "Autonomy level" section moves which calls are the user's.`;
+  const CALLS = '## Autonomy level\n\nCalls text for the test.';
+  const withCalls = (on: On) => {
+    const w = world(on, { outputStyle: 'katharsis:Katharsis' }, { [`${DATA}/.exchange-last-${SID}`]: 't\twork-request\n' });
+    w.attaches = { calls: `${CALLS}\n` };
+    return w;
+  };
 
-  test('unset adds no line', async ($, on) => {
-    world(on, { outputStyle: 'katharsis:Katharsis' });
-    const out = lines(await submit($, 'x'));
-    expect(out.length).toBe(2);
-    expect(out.some((l) => l.startsWith('Autonomy level'))).toBe(false);
+  test('unset adds no line and attaches nothing', async ($, on) => {
+    withCalls(on);
+    expect(lines(await submit($, 'x'))).toEqual([]);
   });
 
   // The engine reads a value outside the declared options as the default,
   // guided, before register() sees it, so 'reckless' covers that coercion.
   for (const value of ['guided', 'reckless']) {
-    test(`${value} adds no line`, { options: { autonomy: value } }, async ($, on) => {
-      world(on, { outputStyle: 'katharsis:Katharsis' });
-      const out = lines(await submit($, 'x'));
-      expect(out.length).toBe(2);
-      expect(out.some((l) => l.startsWith('Autonomy level'))).toBe(false);
+    test(`${value} adds no line and attaches nothing`, { options: { autonomy: value } }, async ($, on) => {
+      withCalls(on);
+      expect(lines(await submit($, 'x'))).toEqual([]);
     });
   }
 
   for (const level of ['standard', 'autonomous']) {
-    test(`${level} adds one line naming the level`, { options: { autonomy: level } }, async ($, on) => {
-      world(on, { outputStyle: 'katharsis:Katharsis' });
-      const out = lines(await submit($, 'x'));
-      expect(out.length).toBe(3);
-      expect(out.filter((l) => l.startsWith('Autonomy level'))).toEqual([LINE(level)]);
+    test(`${level} names the level and attaches the calls section once`, { options: { autonomy: level } }, async ($, on) => {
+      withCalls(on);
+      expect(lines(await submit($, 'x'))).toEqual([LINE(level), '## Autonomy level', 'Calls text for the test.']);
+      expect(lines(await submit($, 'y'))).toEqual([]);
     });
   }
 
-  test('an untyped turn carries the line too', { options: { autonomy: 'standard' } }, async ($, on) => {
-    world(on, { outputStyle: 'katharsis:Katharsis' }, { [`${DATA}/.exchange-last-${SID}`]: '2026-09-21T00:00:00Z\twork-request\t\n' });
-    const out = lines(await submit($, 'Agent finished', { kind: 'task-notification' }));
-    expect(out.filter((l) => l.startsWith('Autonomy level'))).toEqual([LINE('standard')]);
+  test('an untyped turn carries nothing, and the next typed turn gets the line', { options: { autonomy: 'standard' } }, async ($, on) => {
+    withCalls(on);
+    expect(lines(await submit($, 'Agent finished', { kind: 'task-notification' }))).toEqual([]);
+    expect(lines(await submit($, 'x'))).toEqual([LINE('standard'), '## Autonomy level', 'Calls text for the test.']);
+  });
+
+  test('both go out again after a compaction', { options: { autonomy: 'standard' } }, async ($, on) => {
+    withCalls(on);
+    await submit($, 'x');
+    expect(lines(await submit($, 'This session is being continued from a previous conversation'))).toEqual([LINE('standard'), '## Autonomy level', 'Calls text for the test.']);
+  });
+
+  test('a level other than the one recorded sends the line again', { options: { autonomy: 'autonomous' } }, async ($, on) => {
+    const w = withCalls(on);
+    w.files.set(`${DATA}/.attached-${SID}`, 'session standard text motion\ncalls\n');
+    expect(lines(await submit($, 'x'))).toEqual([LINE('autonomous')]);
+  });
+
+  test('a change back to guided says so, since the earlier line would stand', async ($, on) => {
+    const w = withCalls(on);
+    w.files.set(`${DATA}/.attached-${SID}`, 'session autonomous text motion\ncalls\n');
+    expect(lines(await submit($, 'x'))).toEqual([LINE('guided')]);
+    expect(w.files.get(`${DATA}/.attached-${SID}`)).toBe('calls\nsession guided text motion\n');
+  });
+
+  test('a change back to text and to Motion on says so', async ($, on) => {
+    const w = withCalls(on);
+    w.files.set(`${DATA}/.attached-${SID}`, 'session guided rich still\n');
+    expect(lines(await submit($, 'x'))).toEqual(['Richness level: text. No sketch rules apply in this session from here on.', 'Claude Motion: on. A reply in this session may use Motion again.']);
   });
 
   test('a style other than Katharsis gets no line at any level', { options: { autonomy: 'autonomous' } }, async ($, on) => {
@@ -738,8 +765,81 @@ describe('autonomy level', () => {
   });
 });
 
+describe('attached question rules', () => {
+  const LEDGER_Q = `${DATA}/ledger/x-p/${SID}.jsonl`;
+  const QS = 'Question rules for the test.';
+  const withQs = (on: On, files: Record<string, string> = {}) => {
+    const w = world(on, { outputStyle: 'katharsis:Katharsis' }, { [`${DATA}/.exchange-last-${SID}`]: 't\twork-request\n', ...files });
+    w.attaches = { questions: `${QS}\n` };
+    return w;
+  };
+  const q1 = `${JSON.stringify({ ts: '2026-09-23T09:00:00Z', code: 'Q1', prefix: 'Q', n: 1, title: 'Which?', summary: '', options: [{ key: 'a', text: 'a' }, { key: 'b', text: 'b' }] })}\n`;
+
+  test('no question on record attaches nothing', async ($, on) => {
+    withQs(on);
+    expect(lines(await submit($, 'x'))).not.toContain(QS);
+  });
+
+  test('an open question attaches the rules on the first typed turn, not the next', async ($, on) => {
+    withQs(on, { [LEDGER_Q]: q1 });
+    expect(lines(await submit($, 'x'))).toContain(QS);
+    expect(lines(await submit($, 'y'))).not.toContain(QS);
+  });
+
+  test('an untyped turn while a question is open attaches nothing, and the typed turn after it does', async ($, on) => {
+    withQs(on, { [LEDGER_Q]: q1 });
+    expect(lines(await submit($, 'done', { kind: 'task-notification' }))).toEqual([]);
+    expect(lines(await submit($, 'x'))).toContain(QS);
+  });
+
+  test('a turn that answers the round attaches the rules though no question stays open', async ($, on) => {
+    withQs(on, { [LEDGER_Q]: q1 });
+    expect(lines(await submit($, 'Q1 a'))).toContain(QS);
+  });
+
+  test('the rules go out again after a compaction while a question is open', async ($, on) => {
+    withQs(on, { [LEDGER_Q]: q1 });
+    await submit($, 'x');
+    expect(lines(await submit($, 'This session is being continued from a previous conversation'))).toContain(QS);
+  });
+
+  test('a missing attach file costs only its own text, and is not recorded as sent', async ($, on) => {
+    const w = world(on, { outputStyle: 'katharsis:Katharsis' }, { [LEDGER_Q]: q1 });
+    const out = lines(await submit($, 'x'));
+    expect(out.some((l) => l.startsWith('Open questions'))).toBe(true);
+    expect(w.files.get(`${DATA}/.attached-${SID}`)).not.toContain('questions');
+    w.attaches = { questions: `${QS}\n` };
+    expect(lines(await submit($, 'y'))).toContain(QS);
+  });
+
+  test('a failed ledger read leaves the session lines unrecorded, so the counters come on the next turn', async ($, on) => {
+    const w = withQs(on, { [LEDGER_Q]: q1 });
+    w.failRead = 'ledger';
+    expect(lines(await submit($, 'x')).some((l) => l.startsWith('Katharsis codes continue'))).toBe(false);
+    expect(w.files.get(`${DATA}/.attached-${SID}`) ?? '').not.toContain('session');
+    w.failRead = undefined;
+    expect(lines(await submit($, 'y')).some((l) => l.startsWith('Katharsis codes continue'))).toBe(true);
+  });
+
+  test('every typed turn rewrites the record, so its age tracks the last turn', async ($, on) => {
+    const w = withQs(on);
+    await submit($, 'x');
+    const f = `${DATA}/.attached-${SID}`;
+    w.files.set(f, `${w.files.get(f)}${w.files.get(f)}`);
+    await submit($, 'y');
+    expect(w.files.get(f)?.split('\n').filter(Boolean).length).toBe(1);
+  });
+
+  test('a failed rm on a compaction resume still carries the resumed lines', async ($, on) => {
+    const w = withQs(on, { [LEDGER_Q]: q1 });
+    await submit($, 'x');
+    w.failRm = true;
+    expect(lines(await submit($, 'This session is being continued from a previous conversation'))).toContain(QS);
+  });
+});
+
 describe('richness level', () => {
-  const LINE = (level: string) => `Richness level: ${level}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply to this turn.`;
+  const LINE = (level: string) => `Richness level: ${level}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply in this session.`;
   const RULES = '# Sketches\n\nSketch rules for the test.';
   const RESUME = 'This session is being continued from a previous conversation';
   const sketchy = (on: On, files: Record<string, string> = {}) => {
@@ -750,81 +850,58 @@ describe('richness level', () => {
   const hasRules = (out: string[]) => out.includes('# Sketches') && out.includes('Sketch rules for the test.');
 
   test('unset adds nothing', async ($, on) => {
-    const w = sketchy(on);
-    expect(lines(await submit($, 'x')).length).toBe(2);
-    expect(w.files.has(`${DATA}/.sketches-${SID}`)).toBe(false);
+    sketchy(on);
+    expect(lines(await submit($, 'x'))).toEqual([]);
   });
 
   // An unknown value such as 'lavish' tests register()'s own guard, which
   // treats anything but sketch or rich as text.
   for (const value of ['text', 'lavish']) {
     test(`${value} adds nothing`, { options: { richness: value } }, async ($, on) => {
-      const w = sketchy(on);
-      expect(lines(await submit($, 'x')).length).toBe(2);
-      expect(w.files.has(`${DATA}/.sketches-${SID}`)).toBe(false);
+      sketchy(on);
+      expect(lines(await submit($, 'x'))).toEqual([]);
     });
   }
 
   for (const level of ['sketch', 'rich']) {
     test(`${level} adds the level line and the sketch rules`, { options: { richness: level } }, async ($, on) => {
-      const w = sketchy(on);
-      const out = lines(await submit($, 'x'));
-      expect(out.slice(2)).toEqual([LINE(level), '# Sketches', 'Sketch rules for the test.']);
-      expect(w.files.get(`${DATA}/.sketches-${SID}`)).toBe('sketches\n');
+      sketchy(on);
+      expect(lines(await submit($, 'x'))).toEqual([LINE(level), '# Sketches', 'Sketch rules for the test.']);
     });
   }
 
-  test('the rules go out once, then again after a compaction', { options: { richness: 'sketch' } }, async ($, on) => {
+  test('the line and rules go out once, then again after a compaction', { options: { richness: 'sketch' } }, async ($, on) => {
     sketchy(on);
     expect(hasRules(lines(await submit($, 'x')))).toBe(true);
-    const next = lines(await submit($, 'y'));
-    expect(hasRules(next)).toBe(false);
-    expect(next).toContain(LINE('sketch'));
+    expect(lines(await submit($, 'y'))).toEqual([]);
     expect(hasRules(lines(await submit($, RESUME)))).toBe(true);
   });
 
-  test('text clears the record, so the rules go out again when the level returns', { options: { richness: 'text' } }, async ($, on) => {
-    const w = sketchy(on, { [`${DATA}/.sketches-${SID}`]: 'sketches\n' });
-    expect(lines(await submit($, 'x')).length).toBe(2);
-    expect(w.files.has(`${DATA}/.sketches-${SID}`)).toBe(false);
-  });
-
-  test('a recorded send holds the rules back on a typed turn', { options: { richness: 'rich' } }, async ($, on) => {
-    sketchy(on, { [`${DATA}/.sketches-${SID}`]: 'sketches\n' });
-    const out = lines(await submit($, 'x'));
-    expect(out.slice(2)).toEqual([LINE('rich')]);
+  test('a recorded send holds the line and rules back on a typed turn', { options: { richness: 'rich' } }, async ($, on) => {
+    sketchy(on, { [`${DATA}/.attached-${SID}`]: 'session guided rich motion\n' });
+    expect(lines(await submit($, 'x'))).toEqual([]);
   });
 
   test('a missing rules file adds only the level line', { options: { richness: 'sketch' } }, async ($, on) => {
-    const w = world(on, { outputStyle: 'katharsis:Katharsis' });
-    const out = lines(await submit($, 'x'));
-    expect(out.slice(2)).toEqual([LINE('sketch')]);
-    expect(w.files.has(`${DATA}/.sketches-${SID}`)).toBe(false);
+    world(on, { outputStyle: 'katharsis:Katharsis' });
+    expect(lines(await submit($, 'x'))).toEqual([LINE('sketch')]);
   });
 
   test('an unreadable rules file keeps every other line', { options: { richness: 'sketch' } }, async ($, on) => {
     const w = sketchy(on);
     w.failRead = 'sketches.md';
-    const out = lines(await submit($, 'x'));
-    expect(out.length).toBe(3);
-    expect(out[2]).toBe(LINE('sketch'));
-    expect(w.files.has(`${DATA}/.sketches-${SID}`)).toBe(false);
+    expect(lines(await submit($, 'x'))).toEqual([LINE('sketch')]);
   });
 
-  test('an untyped turn carries the line too', { options: { richness: 'sketch' } }, async ($, on) => {
-    sketchy(on, {
-      [`${DATA}/.exchange-last-${SID}`]: '2026-09-21T00:00:00Z\twork-request\t\n',
-      [`${DATA}/.sketches-${SID}`]: 'sketches\n',
-    });
-    const out = lines(await submit($, 'Agent finished', { kind: 'task-notification' }));
-    expect(out.filter((l) => l.startsWith('Richness level'))).toEqual([LINE('sketch')]);
+  test('an untyped turn carries nothing', { options: { richness: 'sketch' } }, async ($, on) => {
+    sketchy(on, { [`${DATA}/.exchange-last-${SID}`]: '2026-09-21T00:00:00Z\twork-request\t\n' });
+    expect(lines(await submit($, 'Agent finished', { kind: 'task-notification' }))).toEqual([]);
   });
 
   test('both levels set add both lines, autonomy first', { options: { autonomy: 'standard', richness: 'sketch' } }, async ($, on) => {
     sketchy(on);
-    const out = lines(await submit($, 'x'));
-    expect(out.slice(2)).toEqual([
-      `Autonomy level: standard. The style's "Autonomy level" section moves which calls are the user's.`,
+    expect(lines(await submit($, 'x'))).toEqual([
+      `Autonomy level: standard. The attached "Autonomy level" section moves which calls are the user's.`,
       LINE('sketch'),
       '# Sketches',
       'Sketch rules for the test.',
@@ -835,13 +912,12 @@ describe('richness level', () => {
     const w = sketchy(on);
     w.settings = { outputStyle: 'Concise' };
     expect(lines(await submit($, 'x'))).toEqual([]);
-    expect(w.files.has(`${DATA}/.sketches-${SID}`)).toBe(false);
   });
 });
 
 describe('Claude Motion', () => {
-  const OFF = 'Claude Motion: off. No reply on this turn uses Motion, even one the user asks for; only a reply that declines an animation says the Claude Motion option in /config is off.';
-  const LEVEL = (level: string) => `Richness level: ${level}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply to this turn.`;
+  const OFF = 'Claude Motion: off. No reply in this session uses Motion, even one the user asks for; only a reply that declines an animation says the Claude Motion option in /config is off.';
+  const LEVEL = (level: string) => `Richness level: ${level}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply in this session.`;
   const katharsis = (on: On) => world(on, { outputStyle: 'katharsis:Katharsis' });
   const motionLines = (out: string[]) => out.filter((l) => l.startsWith('Claude Motion'));
   // Each richness value, with '' for unset; text and unset add no level line.
@@ -855,13 +931,13 @@ describe('Claude Motion', () => {
   for (const level of levels) {
     test(`off at ${name(level)} adds the off line`, { options: withRichness(level, { motion: false }) }, async ($, on) => {
       katharsis(on);
-      expect(lines(await submit($, 'x')).slice(2)).toEqual([...levelLines(level), OFF]);
+      expect(lines(await submit($, 'x'))).toEqual([...levelLines(level), OFF]);
     });
   }
 
-  test('off carries the line on an untyped turn too', { options: { richness: 'rich', motion: false } }, async ($, on) => {
+  test('off carries nothing on an untyped turn', { options: { richness: 'rich', motion: false } }, async ($, on) => {
     world(on, { outputStyle: 'katharsis:Katharsis' }, { [`${DATA}/.exchange-last-${SID}`]: '2026-09-21T00:00:00Z\twork-request\t\n' });
-    expect(motionLines(lines(await submit($, 'Agent finished', { kind: 'task-notification' })))).toEqual([OFF]);
+    expect(motionLines(lines(await submit($, 'Agent finished', { kind: 'task-notification' })))).toEqual([]);
   });
 
   // On is the default, so unset and on add no line at any level.
@@ -870,7 +946,7 @@ describe('Claude Motion', () => {
       const opts = withRichness(level, motion === undefined ? {} : { motion });
       test(`motion ${motion === undefined ? 'unset' : 'on'} at ${name(level)} adds no line`, { options: opts }, async ($, on) => {
         katharsis(on);
-        expect(lines(await submit($, 'x')).slice(2)).toEqual(levelLines(level));
+        expect(lines(await submit($, 'x'))).toEqual(levelLines(level));
       });
     }
   }
@@ -878,7 +954,7 @@ describe('Claude Motion', () => {
   test('off at rich follows the level line and the attached rules', { options: { richness: 'rich', motion: false } }, async ($, on) => {
     const w = world(on, { outputStyle: 'katharsis:Katharsis' });
     w.sketches = '# Sketches\n\nSketch rules for the test.\n';
-    expect(lines(await submit($, 'x')).slice(2)).toEqual([LEVEL('rich'), '# Sketches', 'Sketch rules for the test.', OFF]);
+    expect(lines(await submit($, 'x'))).toEqual([LEVEL('rich'), '# Sketches', 'Sketch rules for the test.', OFF]);
   });
 
   test('a style other than Katharsis gets nothing when off', { options: { richness: 'rich', motion: false } }, async ($, on) => {

@@ -42,7 +42,10 @@ changed style, the pairs judged blind in a shuffled order, and a report of wins 
    `RUN/key.json`, `RUN/run.json`, `RUN/replies/`, `RUN/briefs/`, or `RUN/sides/`: each of them
    ties a reply to its side.
 6. **Report.** `python3 tests/ab.py report RUN` unblinds the verdicts and prints the changed
-   side's wins, losses, and ties against the bar. It exits 0 on `result: pass` and 1 on
+   side's wins, losses, and ties against the bar. For a change meant to cost less while replying
+   no worse, a run that `init` registered with `--max-losses N` passes when the changed side loses
+   at most `N` pairs, since ties are the verdict such a change hopes for. The ceiling is stored
+   with the run before any reply exists, as the wins bar is; state it in the PR. It exits 0 on `result: pass` and 1 on
    `result: inconclusive`. A run with pairs still unjudged is inconclusive, and its report shows only
    how many pairs are judged, because counts read between verdicts would unblind the pair just
    judged. An inconclusive run
@@ -51,8 +54,12 @@ changed style, the pairs judged blind in a shuffled order, and a report of wins 
 ## What the replies stand for
 
 Each reply comes from a subagent that is handed the side's style as text and told to follow it as
-its system prompt, and to read the side's guidance file where the style says to run the routing
-script. That reproduces the style and the guidance files. It leaves out the hooks: no prompt-hook
+its system prompt. Where the style says to run the routing script, the subagent reads what that
+side's own script prints instead: `init` runs each side's `scripts/katharsis-exchange-style.sh`
+against its snapshot for every type, plain and with `--full`, and keeps the output in
+`RUN/sides/<label>/script/`. A side whose script prints the whole guidance file shows the whole
+file, and one whose script prints a single line shows that line. That reproduces the style, the
+guidance files, and what the script hands the model. It leaves out the hooks: no prompt-hook
 context, no stamp, no Stop-hook hold, and no model note, because the prompt hook attaches those. A change that works through a hook needs a live session to
 test, and the harness does not reach it.
 

@@ -4,19 +4,24 @@ description: What the prompt hook, the model, and the Stop hooks do in each turn
 ---
 
 1. You send a message.
-   The prompt hook adds the classification instruction and the next free code numbers to the model's context.
+   The prompt hook adds only what changed or what a compaction dropped, since every line it adds stays in the context for the rest of the session.
+   A message you did not type, such as a task notification, is stamped with the type it inherits and gets no line.
+   On the session's first typed message, and after a compaction, it adds the next free code numbers and the option lines below.
    When your message answers a question, the hook records the answer, and it names the questions still open.
    A question that has gone the [question recheck](#question-recheck) count of your messages unanswered goes on its own `Recheck` line with its date and title, so the model checks it is still worth asking.
-   At the `standard` or `autonomous` [autonomy level](#autonomy-level), it adds one line naming the level.
-   At the `sketch` or `rich` [richness level](#richness-level), it adds one line naming that level, and attaches the sketch rules from `styles/richness/sketches.md` when the session has not had them, after a compaction, and when the level returns from `text`.
+   The first typed message with an open question, or that answers a question round, also gets the full question rules from `styles/attach/questions.md`.
+   At the `standard` or `autonomous` [autonomy level](#autonomy-level), it adds one line naming the level and attaches `styles/attach/calls.md`.
+   At the `sketch` or `rich` [richness level](#richness-level), it adds one line naming that level and attaches the sketch rules from `styles/richness/sketches.md`.
    With the [Claude Motion](#claude-motion) option off, it adds one line at every richness level saying no reply uses Motion.
+   Each of these goes out once per session, again after a compaction, and again when `/config` changes the option.
+   A change back to `guided`, `text`, or Motion on sends a line naming the default, so the earlier line stops standing.
    When the model changes to one that takes a different note, or after a compaction, the hook also adds a short note for that model, from a note for its version when one exists and otherwise for its family.
    After a compaction, it also lists each owed item the ledger still has open, the oldest 12, with its body, a question's options and recommendation, and a preview of a step's command block, each on one line and shortened to 200 characters, and a note that `kref --json` prints a step's stored block unchanged, so the resumed turn does not depend on the summary's account of what was owed.
-1. The model classifies your message and runs `katharsis-exchange-style.sh <type>`.
-   The script prints the guidance file for that type.
-1. The model writes the reply that the guidance file describes.
+1. The model classifies your message and runs `katharsis-exchange-style.sh <type>` beside its first other tool call.
+   The script stamps the type and prints one line; with `--full` it prints the type's guidance file. A reply that makes no tool call runs no script.
+1. The model writes the reply that the type's card in the style describes: its opening, its exclusions, and its ceiling.
 1. The Stop hooks run:
-   - The first records a turn that skipped the classification step.
+   - The first records a turn that skipped the classification step, and counts a typed turn with no tool call as carded.
    - The second writes each coded item to the ledger.
    - The third checks that the reply opens with its finding.
    - The fourth checks the reply's claims against the session's tool results, and shows one `Katharsis check:` line for each claim they contradict.
@@ -34,7 +39,7 @@ Open `/config`, search for `autonomy`, and pick a value on the Autonomy level ro
 
 "Your call" means the model asks first unless it can infer your answer from what you said, the repo's conventions, or preferences you stated earlier. Deleting data it did not create this session and force-pushing shared history wait for your own words at every level, and no level's additions include a force-push, even to a branch the work created.
 
-At `standard` or `autonomous`, the prompt hook (`hooks/register.ts`) adds one line to each turn's context naming the level, and the style's "Autonomy level" section says what the level moves. At `guided`, the hook adds nothing. At every level, the model checks the repo's conventions before asking. Beyond what the level itself lets go ahead, neither `standard` nor `autonomous` widens a permission you gave for a named action past the actions and repos it names. Your own instruction files and the repo's win where they disagree with what `standard` or `autonomous` lets go ahead.
+At `standard` or `autonomous`, the prompt hook (`hooks/register.ts`) adds one line naming the level and attaches `styles/attach/calls.md`, which says what the level moves, on the session's first typed message and after a compaction. At `guided`, the hook adds nothing. At every level, the model checks the repo's conventions before asking. Beyond what the level itself lets go ahead, neither `standard` nor `autonomous` widens a permission you gave for a named action past the actions and repos it names. Your own instruction files and the repo's win where they disagree with what `standard` or `autonomous` lets go ahead.
 
 At `guided`, [the drawer](../drawer/#autonomy-suggestion) suggests `standard` once your answers show you usually take the model's recommendation.
 
@@ -50,8 +55,7 @@ Open `/config`, search for `richness`, and pick a value on the Richness level ro
 | `rich` | Everything `sketch` allows, and a shape too dense for 12 lines is rendered as a diagram instead of cut: `scripts/katharsis-artifact.sh` draws it with D2 (with the TALA layout when D2 lists it) or the Mermaid CLI, writes an HTML page under `~/.claude/katharsis-data/pages/`, and opens it. The reply carries the diagram's takeaway and the page's path. With neither renderer installed, or when a render fails, the reply draws the inline sketch. A change over time that none of those forms can show, such as a TUI flow, or an animation you ask for, becomes a short local video when `vhs` or `ffmpeg` is on your PATH or setup has created the Katharsis Remotion project: `scripts/katharsis-artifact.sh path` reserves an empty file under `~/.claude/katharsis-data/pages/`, the model writes a vhs tape beside it or a Remotion composition inside that project, never in your working directory, and runs the tool with its output at that file as an ordinary Bash command with its own permission prompt, after the file write that shows a tape's commands or a composition's code, and the script's `open` opens the video. With no video tool, or when the tool fails, the reply uses a [Claude Motion](#claude-motion) animation when the session offers Motion and the Claude Motion option is on, and otherwise the diagram or the sketch. |
 
 At `sketch` and `rich`, the content decides whether a sketch appears: a reply whose point has no shape carries none, a shape that a numbered list or a table carries gets that list or table, the answer line stays prose, and a sketch never repeats a fact the prose states.
-At `sketch` or `rich`, the prompt hook (`hooks/register.ts`) adds one line to each turn's context naming the level.
-It also attaches the sketch rules in `styles/richness/sketches.md` on the first turn at either level, again after a compaction, whose summary drops them, and again when the level returns from `text`.
+At `sketch` or `rich`, the prompt hook (`hooks/register.ts`) adds one line naming the level and attaches the sketch rules in `styles/richness/sketches.md`, on the session's first typed message, again after a compaction, whose summary drops them, and again when the level changes in `/config`.
 At `text`, the hook adds nothing for this option, and neither output style carries sketch rules at any level beyond the question-round section's pointer to `styles/richness/sketches.md` for a question page.
 
 A question page goes out only when your message asks for one, at any level.
@@ -70,7 +74,7 @@ At the `rich` richness level, when the session offers a Motion artifact type, a 
 A local video comes first, because it costs no plan usage and stays on your machine.
 Each animation publishes a private artifact and counts against your plan usage.
 The option is on by default: open `/config`, search for `motion`, and turn off the Claude Motion row to keep Motion out of Katharsis replies. The setting's key is `katharsis.motion`.
-With the option off, the prompt hook (`hooks/register.ts`) adds one line to each turn's context, at every richness level, saying no reply uses Motion, even one you ask for, and that a reply declining an animation says the option is off.
+With the option off, the prompt hook (`hooks/register.ts`) adds one line on the session's first typed message and after a compaction, at every richness level, saying no reply uses Motion, even one you ask for, and that a reply declining an animation says the option is off.
 With the option on, the hook adds nothing, and with no Motion type offered, `rich` behaves as it does without the option.
 
 ## Question recheck

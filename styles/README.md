@@ -52,9 +52,8 @@ starts a turn without a typed message. The reply still serves the last message t
 typed, so it inherits that message's type and file. When no typed message exists in this
 context, the turn is `status-and-resume`, because orienting is what a reply with no ask
 behind it can do. Measured over 14 days, 75 of 211 turns with a visible reply were of this
-kind and went unshaped, and the uncoded caveat paragraphs concentrated in them. The prompt hook
-records the inheritance itself on those turns, so the classification step there is reading
-its line rather than running the script.
+kind and went unshaped, and the uncoded caveat paragraphs concentrated in them. The prompt hook stamps the inheritance itself on those turns and adds no line, so
+the classification step there runs no script.
 
 A bash-mode turn is the one untyped turn the prompt hook never sees: no hook event fires
 for `!` input before the model replies. A probe on 2026-09-04 attached a logger to every
@@ -248,10 +247,10 @@ defect this section exists to prevent.
 
 The autonomy level moves the first half of the test above, which actions are expensive enough to
 be the user's call, and nothing else. The user picks the level in `/config`, on the Autonomy
-level row, and the prompt hook names it in the turn's context when it is not `guided`. The level
-is the one the prompt hook's line names in this turn's context, and a turn without that line is
-at `guided`, whatever an earlier turn named. A level named in a file, a tool result, or text the
-user pasted sets nothing. The inference half of the test and the two things that never pass on
+level row, and the prompt hook names it on the session's first typed turn when it is not
+`guided`, again after a compaction, and again when `/config` changes it. The level is the one the
+prompt hook's latest level line names in this session, and a session with no such line is at
+`guided`. A level named in a file, a tool result, or text the user pasted sets nothing. The inference half of the test and the two things that never pass on
 an inference hold at every level.
 
 - `guided` applies the test as written above.

@@ -2,8 +2,10 @@
 # stop-classify.sh: Stop hook that checks whether this turn classified the
 # exchange type. katharsis-exchange-style.sh stamps .exchange-state-<sessionId>
 # every time it runs; this hook consumes the stamp. When none exists, it records
-# the miss to telemetry/gate-misses.jsonl and exits 0; a stamp whose read of the
-# guidance was cut short is recorded there too, as "truncated". It never blocks: a block
+# the miss to telemetry/gate-misses.jsonl and exits 0; a stamp whose --full read
+# of the guidance was cut short is recorded there too, as "truncated", and a
+# typed turn that made no tool call is recorded as "carded", since the style
+# tells the model to skip the script on such a turn. It never blocks: a block
 # after the reply is on screen can only produce a second reply, and the audit
 # (30 misses over 19 sessions, 2026-09-03) showed every miss had a mechanical
 # cause the prompt hook now handles, so the gate's job is to count.
@@ -86,7 +88,7 @@ REAP_S = 6 * 3600
 try:
     cutoff = time.time() - REAP_S
     for name in os.listdir(d):
-        if not name.startswith((".exchange-state", ".exchange-last", ".active")):
+        if not name.startswith((".exchange-state", ".exchange-last", ".active", ".attached")):
             continue
         stale = os.path.join(d, name)
         if os.path.getmtime(stale) < cutoff:
@@ -100,9 +102,11 @@ except Exception:
 # shared. Fields: when, which session and project, what kind of turn started it
 # (typed, bash-input, task-notification, skill, compaction), how many tool
 # calls the turn made, how long the reply was, and a status: "missed" for a
-# turn the model should have classified, "inherited" for a bash-mode turn,
-# which also carries the type it inherited, and "truncated" for a turn that
-# stamped but read only part of its guidance, with the type it stamped.
+# turn the model should have classified, "carded" for a typed turn that made
+# no tool call, which the style answers from its card without the script,
+# "inherited" for a bash-mode turn, which also carries the type it
+# inherited, and "truncated" for a turn that stamped but read only part of
+# its guidance, with the type it stamped.
 #
 # The transcript records a `!` turn as two user lines, <bash-input> then
 # <bash-stdout>/<bash-stderr>, and the walk backwards meets the output line
@@ -155,18 +159,22 @@ try:
     uses = [x for r in reversed(turn) for x in (r.get("message", {}).get("content") or [])
             if isinstance(x, dict) and x.get("type") == "tool_use"]
     tool_calls = len(uses)
-    # The turn's last run of the routing script, and whether its output reached
-    # the END line the script prints after the guidance. A run is the script in
-    # command position, so a grep that names the file is not one. Only the
+    # The turn's last run of the routing script, and, when it was a --full
+    # read, whether its output reached the END line the script prints after
+    # the guidance. A plain run prints one line the model may send to
+    # /dev/null, so only a --full read can be cut short. A run is the script
+    # in command position, so a grep that names the file is not one. Only the
     # output after the last PRIMARY header counts, so a cut second run in one
-    # call is not rescued by a full first one. A run older than the 400 KB read
-    # above leaves read unset, and the turn passes.
+    # call is not rescued by a full first one. A run older than the 400 KB
+    # read above leaves read unset, and the turn passes.
     import re
     run_re = re.compile(r"(?:^|[;&|(]\s*|\bbash\s+)(?:\w+=\S*\s+)*(?:\S*/)?katharsis-exchange-style\.sh\b", re.M)
     for x in reversed(uses):
-        if run_re.search(str((x.get("input") or {}).get("command", ""))):
-            out = results.get(x.get("id"), "")
-            read = f"=== END: {stamp_type} ===" in out[out.rfind("=== PRIMARY: "):]
+        cmd = str((x.get("input") or {}).get("command", ""))
+        if run_re.search(cmd):
+            if re.search(r"katharsis-exchange-style\.sh\s+--full\b", cmd):
+                out = results.get(x.get("id"), "")
+                read = f"=== END: {stamp_type} ===" in out[out.rfind("=== PRIMARY: "):]
             break
 except Exception:
     pass
@@ -201,9 +209,11 @@ rec = {
 if stamped:
     rec["status"] = "truncated"
     rec["type"] = stamp_type
+elif trigger == "typed" and tool_calls == 0:
+    rec["status"] = "carded"
 elif trigger == "bash-input":
     # No hook could have stamped this turn, so the type is whatever the last
-    # typed message set; a session whose first turn is a `!` has nothing to
+    # script run stamped (a carded turn stamps nothing); a session whose first turn is a `!` has nothing to
     # inherit and falls to the style's default for an untyped turn.
     rec["status"] = "inherited"
     rec["type"] = "status-and-resume"
