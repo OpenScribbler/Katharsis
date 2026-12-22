@@ -1,6 +1,6 @@
 ## Autonomy level
 
-The autonomy level moves the first half of the test above, which actions are expensive enough to
+The autonomy level moves the first half of the test in the style's "When a call is mine" section, which actions are expensive enough to
 be the user's call, and nothing else. The user picks the level in `/config`, on the Autonomy
 level row, and the prompt hook names it in the turn's context when it is not `guided`. The level
 is the one the prompt hook's line names in this turn's context, and a turn without that line is

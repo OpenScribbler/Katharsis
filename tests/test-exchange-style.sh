@@ -165,6 +165,41 @@ test_table_drift() {
   expect "types that failed to resolve:$drift" [ -z "$drift" ]
 }
 
+# The style's content: one body under 10,000 characters that carries a Types
+# row with a ceiling and a card with an opening and exclusions for every type,
+# every code of the README's table, the call and question cores, and the
+# classify, stamp, and verify steps; no section the hook attaches; and the
+# README still holding the shared rules in full.
+section_of() { awk -v h="$2" '$0 == h {f=1; next} f && /^## / {exit} f' "$1"; }
+test_style_content() {
+  local style="$ROOT/output-styles/katharsis.md" readme="$ROOT/styles/README.md" t code codes refs a head
+  expect "the style's body runs past 10,000 characters" [ "$(body "$style" | wc -c)" -le 10000 ]
+  for t in $(shipped_types); do
+    expect "no Types row with a ceiling for $t" grep -Eq "^\| \`$t\` \|.*\| [^|]*[0-9a-z][^|]* \|$" "$style"
+    expect "no card with an opening and exclusions for $t" grep -Eq "^- \*\*$t:\*\* open .*" "$style"
+  done
+  expect "a card lacks its exclusions" [ "$(section_of "$style" "## Cards" | grep -c 'Exclude')" -eq "$(shipped_types | wc -l)" ]
+  refs="$(section_of "$style" "## Reference codes")"
+  codes="$(sed -n 's/^| `\([A-Z-]*\)` |.*/\1/p' "$readme")"
+  expect "no codes parsed from the README's table" [ -n "$codes" ]
+  for code in $codes; do expect "the style's Reference codes lack $code" has "$refs" "\`$code\`"; done
+  expect "the style lacks When a call is mine" grep -qx '## When a call is mine' "$style"
+  expect "the style's Questions lack the question form" has "$(section_of "$style" "## Questions")" '❓ **Q1**'
+  expect "the workflow lacks the classify step" has "$(section_of "$style" "## Workflow")" 'Classify what the user typed'
+  expect "the workflow lacks the verify step" has "$(section_of "$style" "## Workflow")" 're-read what the user asked'
+  expect "the workflow does not batch the script" has "$(section_of "$style" "## Workflow")" "in the same
+   request as the turn's first other tool call"
+  expect "the workflow runs the script on a turn with no tool call" has "$(section_of "$style" "## Workflow")" 'A reply that makes no tool call runs no script'
+  for a in "$ROOT"/styles/attach/*.md; do
+    head="$(grep -m1 '^## ' "$a")"
+    expect "${a##*/} has no heading" [ -n "$head" ]
+    refute "the style still holds the attached section '$head'" grep -qxF "$head" "$style"
+  done
+  for head in '## Reference codes' '## When a call is mine' '## Questions'; do
+    expect "styles/README.md lost '$head'" grep -qxF "$head" "$readme"
+  done
+}
+
 export CLAUDE_CODE_SESSION_ID=''
 test_plain
 test_full
@@ -174,6 +209,7 @@ test_cut_read
 test_directories
 test_style_bodies
 test_table_drift
+test_style_content
 
 echo
 echo "pass=$PASS fail=$FAIL"
