@@ -61,45 +61,48 @@ die() {
   exit 2
 }
 
-FULL=""
-[ "${1-}" = "--full" ] && { FULL=1; shift; }
-
-[ -d "$STYLES" ] || { printf 'No styles directory at %s\n' "$STYLES" >&2; exit 2; }
-[ "$#" -ge 1 ] || die "No exchange type given."
-[ "$#" -le 2 ] || die "Three or more types go to default.md. Pass at most two."
-
 valid() { types | grep -qx "$1"; }
 
-PRIMARY="$1"
-valid "$PRIMARY" || die "Unknown exchange type: $PRIMARY"
-
-SECONDARY=""
-if [ "$#" -eq 2 ]; then
-  SECONDARY="$2"
-  valid "$SECONDARY" || die "Unknown exchange type: $SECONDARY"
-  [ "$SECONDARY" != "$PRIMARY" ] || die "Primary and secondary are the same type: $PRIMARY"
-fi
+# Exits 2 unless the arguments name one or two valid, distinct types.
+check_types() {
+  [ -d "$STYLES" ] || { printf 'No styles directory at %s\n' "$STYLES" >&2; exit 2; }
+  [ "$#" -ge 1 ] || die "No exchange type given."
+  [ "$#" -le 2 ] || die "Three or more types go to default.md. Pass at most two."
+  valid "$1" || die "Unknown exchange type: $1"
+  [ "$#" -eq 2 ] || return 0
+  valid "$2" || die "Unknown exchange type: $2"
+  [ "$2" != "$1" ] || die "Primary and secondary are the same type: $1"
+}
 
 # Stamped before anything prints. The stamp records that routing happened,
 # which is already true here: the types are validated. Writing it last made it
 # hostage to anything that closes stdout early -- `| head -20` sends SIGPIPE
 # mid-print, the script dies before the write, and the Stop gate reports a
-# skip for a turn that classified fine.
-mkdir -p "$DATA" 2>/dev/null || true
-printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PRIMARY" "$SECONDARY" > "$STATE" 2>/dev/null || true
-# A second copy the Stop gate never consumes, so the prompt hook can carry the
-# type forward onto a turn nobody typed (bash output, a task notification).
-cp -f "$STATE" "${STATE/.exchange-state/.exchange-last}" 2>/dev/null || true
+# skip for a turn that classified fine. A second copy the Stop gate never
+# consumes lets the prompt hook carry the type forward onto a turn nobody
+# typed (bash output, a task notification).
+stamp() {
+  mkdir -p "$DATA" 2>/dev/null || true
+  printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" > "$STATE" 2>/dev/null || true
+  cp -f "$STATE" "${STATE/.exchange-state/.exchange-last}" 2>/dev/null || true
+}
 
-if [ -z "$FULL" ]; then
-  printf '=== PRIMARY: %s — stamped; the style'"'"'s card for this type shapes the reply ===\n' "$PRIMARY"
-else
-  printf '=== PRIMARY: %s — governs the opening line, the exclusion list, and the ceiling ===\n\n' "$PRIMARY"
-  # Every section but ## Cues, which runs from its header to the next `## `.
-  awk '/^## / { cues = ($0 == "## Cues") } !cues' "$STYLES/$PRIMARY.md"
-fi
+# The plain line, or with --full every section of the guidance file but
+# ## Cues, which runs from its header to the next `## `. The END line prints
+# last, so an output that lacks it was cut short; the Stop gate reads this
+# turn's transcript for it and counts a --full run without it as truncated.
+show() {
+  if [ -z "$2" ]; then
+    printf '=== PRIMARY: %s — stamped; the style'"'"'s card for this type shapes the reply ===\n' "$1"
+  else
+    printf '=== PRIMARY: %s — governs the opening line, the exclusion list, and the ceiling ===\n\n' "$1"
+    awk '/^## / { cues = ($0 == "## Cues") } !cues' "$STYLES/$1.md"
+  fi
+  printf '\n=== END: %s ===\n' "$1"
+}
 
-# The completion field. It prints last, so an output that lacks it was cut
-# short, and the Stop gate reads this turn's transcript for it and counts a
-# run without it as truncated.
-printf '\n=== END: %s ===\n' "$PRIMARY"
+FULL=""
+[ "${1-}" = "--full" ] && { FULL=1; shift; }
+check_types "$@"
+stamp "$1" "${2-}"
+show "$1" "$FULL"
