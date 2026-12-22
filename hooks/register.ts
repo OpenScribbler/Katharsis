@@ -306,22 +306,22 @@ type Levels = { autonomy: string; richness: string; motionOff: boolean; recheck:
 // the earlier line would otherwise stand for the rest of the session.
 function levelLines(o: Levels, rules: string[], prior: Attach | undefined): string[] {
   const [, autonomy, richness, motion] = (prior ?? '').split(' ');
-  const lines: string[] = [];
-  if (o.autonomy || (autonomy && autonomy !== 'guided')) {
-    lines.push(`Autonomy level: ${o.autonomy || 'guided'}. The attached "Autonomy level" section moves which calls are the user's.`);
-  }
-  if (o.richness) {
-    lines.push(`Richness level: ${o.richness}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply in this session.`);
-  } else if (richness && richness !== 'text') {
-    lines.push('Richness level: text. No sketch rules apply in this session from here on.');
-  }
-  lines.push(...rules);
-  if (o.motionOff) {
-    lines.push('Claude Motion: off. No reply in this session uses Motion, even one the user asks for; only a reply that declines an animation says the Claude Motion option in /config is off.');
-  } else if (motion === 'still') {
-    lines.push('Claude Motion: on. A reply in this session may use Motion again.');
-  }
-  return lines;
+  return [...autonomyLine(o, autonomy), ...richnessLine(o, richness), ...rules, ...motionLine(o, motion)];
+}
+
+function autonomyLine(o: Levels, was: string | undefined): string[] {
+  if (!o.autonomy && (!was || was === 'guided')) return [];
+  return [`Autonomy level: ${o.autonomy || 'guided'}. The attached "Autonomy level" section moves which calls are the user's.`];
+}
+
+function richnessLine(o: Levels, was: string | undefined): string[] {
+  if (o.richness) return [`Richness level: ${o.richness}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply in this session.`];
+  return was && was !== 'text' ? ['Richness level: text. No sketch rules apply in this session from here on.'] : [];
+}
+
+function motionLine(o: Levels, was: string | undefined): string[] {
+  if (o.motionOff) return ['Claude Motion: off. No reply in this session uses Motion, even one the user asks for; only a reply that declines an animation says the Claude Motion option in /config is off.'];
+  return was === 'still' ? ['Claude Motion: on. A reply in this session may use Motion again.'] : [];
 }
 
 // A plugin file's text, or nothing when it is missing or unreadable, so a
