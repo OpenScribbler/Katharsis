@@ -4,7 +4,7 @@
 // size, and managed setting that decides whether one does.
 
 import { describe, expect, test } from 'claude-code/testing';
-import { DATA, lines, SID, submit, world } from './register-world.ts';
+import { DATA, lines, quietlyOn, SID, submit, world } from './register-world.ts';
 
 describe('bare style names', () => {
   for (const [bare, qualified] of [['Katharsis', 'katharsis:Katharsis'], ['Katharsis coding', 'katharsis:Katharsis coding']]) {
@@ -38,8 +38,7 @@ describe('bare style names', () => {
   for (const [where, files] of OWN) {
     test(`a bare name a style file of the user's own in ${where} goes by is Katharsis on`, async ($, on) => {
       const w = world(on, { outputStyle: 'Katharsis' }, files);
-      const out = lines(await submit($, 'x'));
-      expect({ count: out.length, active: w.files.has(`${DATA}/.active-${SID}`) }).toEqual({ count: 2, active: true });
+      expect(await quietlyOn($, w)).toBe(true);
     });
   }
 
@@ -64,8 +63,7 @@ describe('own style files behind links, worktrees, and managed settings', () => 
   test('a style file behind a linked folder and a link inside it is Katharsis on', async ($, on) => {
     const w = world(on, { outputStyle: 'Katharsis' }, { '/real/b/k.md': '---\nname: Katharsis\n---\n', '/real/a/note.txt': 'x' });
     w.links = { '/home/u/.claude/output-styles/linked': '/real/a', '/real/a/inner': '/real/b' };
-    const out = lines(await submit($, 'x'));
-    expect({ count: out.length, active: w.files.has(`${DATA}/.active-${SID}`) }).toEqual({ count: 2, active: true });
+    expect(await quietlyOn($, w)).toBe(true);
   });
 
   test('a loop of links ends, and leaves a bare name unloaded', async ($, on) => {
@@ -135,7 +133,7 @@ describe('own style files behind links, worktrees, and managed settings', () => 
   test('a relative gitdir resolves against the worktree root', async ($, on) => {
     const w = world(on, { outputStyle: 'Katharsis' }, { '/work/app/.git': 'gitdir: ../main/.git/worktrees/app\n', '/work/main/.claude/output-styles/x.md': '---\nname: Katharsis\n---\n' });
     w.root = '/work/app/sub';
-    expect(lines(await submit($, 'x')).length).toBe(2);
+    expect(await quietlyOn($, w)).toBe(true);
   });
 
   test('a bare name the managed settings set gets a not-loaded line that sends the user to whoever manages them, not /config', async ($, on) => {
@@ -165,8 +163,8 @@ describe('bare style names across sessions', () => {
   });
 
   test('another spelling a style file of the user\'s own goes by exactly is Katharsis on', async ($, on) => {
-    world(on, { outputStyle: 'katharsis' }, { '/home/u/.claude/output-styles/k.md': '---\nname: katharsis\n---\n' });
-    expect(lines(await submit($, 'x')).length).toBe(2);
+    const w = world(on, { outputStyle: 'katharsis' }, { '/home/u/.claude/output-styles/k.md': '---\nname: katharsis\n---\n' });
+    expect(await quietlyOn($, w)).toBe(true);
   });
 
   test('a new session gets its own not-loaded line', async ($, on) => {
@@ -183,12 +181,12 @@ describe('bare style names across sessions', () => {
     const style = { '/work/app/.claude/output-styles/x.md': '---\nname: Katharsis\n---\n' };
     const moved = world(on, { outputStyle: 'Katharsis' }, style);
     moved.cwd = '/elsewhere';
-    const fromRoot = lines(await submit($, 'x')).length;
+    const fromRoot = await quietlyOn($, moved);
     moved.files = new Map(Object.entries({ '/home/.claude/output-styles/x.md': '---\nname: Katharsis\n---\n' }));
     moved.root = '/home/u/proj';
     moved.cwd = '/home/u/proj';
     const aboveHome = lines(await submit($, 'y'));
-    expect({ fromRoot, aboveHome: aboveHome[0]?.startsWith('Katharsis is not loaded') }).toEqual({ fromRoot: 2, aboveHome: true });
+    expect({ fromRoot, aboveHome: aboveHome[0]?.startsWith('Katharsis is not loaded') }).toEqual({ fromRoot: true, aboveHome: true });
   });
 
   test('the not-loaded line goes out once even when no file can be written', async ($, on) => {

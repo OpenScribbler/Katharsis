@@ -35,6 +35,8 @@ export type World = {
   onGit?: () => void;
   notes?: Record<string, string>;
   sketches?: string;
+  // styles/attach/<name>.md texts, by name.
+  attaches?: Record<string, string>;
 };
 
 export const SID = 's9';
@@ -72,6 +74,10 @@ function noteOf(w: World, p: string): string | undefined {
 // and so does the plugin's manifest.
 const isSketches = (w: World, p: string) => w.sketches !== undefined && p.endsWith('/styles/richness/sketches.md');
 const isManifest = (p: string) => p.endsWith('/.claude-plugin/plugin.json');
+const attachOf = (w: World, p: string) => {
+  const name = p.match(/\/styles\/attach\/([^/]+)\.md$/)?.[1];
+  return name ? w.attaches?.[name] : undefined;
+};
 
 // The path a link prefix leads to, link after link.
 function real(w: World, p: string): string {
@@ -88,7 +94,7 @@ function isDir(w: World, p: string): boolean {
 function exists(w: World, path: string): boolean {
   const p = real(w, path);
   if (w.files.has(p) || noteOf(w, p) !== undefined) return true;
-  if (isSketches(w, p) || isManifest(p)) return true;
+  if (isSketches(w, p) || isManifest(p) || attachOf(w, p) !== undefined) return true;
   return isDir(w, p);
 }
 
@@ -99,6 +105,8 @@ function readFile(w: World, path: string): string | undefined {
   if (w.failRead && p.includes(w.failRead)) throw new Error(`EIO ${p}`);
   if (isSketches(w, p)) return w.sketches;
   if (isManifest(p)) return '{"version":"9.9.9"}';
+  const attach = attachOf(w, p);
+  if (attach !== undefined) return attach;
   const text = w.files.get(p);
   if (text === undefined) throw new Error(`ENOENT ${p}`);
   return text;
@@ -159,6 +167,13 @@ export async function submit($: Engine, text: string, origin: PromptOrigin = { k
   const r = await $.prompt.submit({ text, wait: false, origin });
   if ('drop' in r) throw new Error(`dropped: ${r.drop}`);
   return [...(r.context ?? [])];
+}
+
+// Whether a Katharsis session is on after a first turn with nothing to say:
+// the marker is written and no line, the not-loaded line included, went out.
+export async function quietlyOn($: Engine, w: World): Promise<boolean> {
+  const out = lines(await submit($, 'x'));
+  return out.length === 0 && w.files.has(`${DATA}/.active-${w.sid ?? SID}`);
 }
 
 export function lines(context: string[]): string[] {
