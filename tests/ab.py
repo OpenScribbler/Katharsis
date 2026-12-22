@@ -4,14 +4,14 @@ baseline and a changed style, judged blind in shuffled pairs, and reported
 against a bar registered before any reply exists. docs/ab-harness.md walks
 through a run.
 
-  ab.py init RUN --prompts FILE --baseline ROOT --changed ROOT --bar WINS/PAIRS [--model M]
+  ab.py init RUN --prompts FILE --baseline ROOT --changed ROOT --bar WINS/PAIRS [--max-losses N] [--model M]
   ab.py status RUN
   ab.py blind RUN [--seed N]
   ab.py judge RUN
-  ab.py report RUN [--max-losses N]
+  ab.py report RUN
 
-report passes when the changed side reaches the bar's wins, or, under
---max-losses N, when it loses at most N pairs: the test for a change whose
+report passes when the changed side reaches the bar's wins, or, for a run
+init registered with --max-losses N, when it loses at most N pairs: the test for a change whose
 aim is to cost less while replying no worse, where ties are the hoped-for
 verdict and a wins bar would fail a change that kept quality.
 
@@ -209,6 +209,8 @@ def init(a):
     if os.path.exists(run):
         die(f"{run} already exists")
     wins, pairs = parse_bar(a.bar)
+    if a.max_losses is not None and not 0 <= a.max_losses <= pairs:
+        die(f"--max-losses takes a count from 0 to {pairs}, got {a.max_losses}")
     prompts = load_prompts(a.prompts)
     if pairs != len(prompts):
         die(f"the bar is out of {pairs} pairs, but the prompt set has {len(prompts)} prompts")
@@ -217,9 +219,11 @@ def init(a):
         check_root(root)
     # The generator sees only the label, so no path it reads or writes names its side.
     drawn = random.SystemRandom().sample(LABELS, 2)
-    meta = {"bar": {"wins": wins, "pairs": pairs}, "model": a.model, "labels": dict(zip(SIDES, drawn))}
+    bar = {"wins": wins, "pairs": pairs, **({} if a.max_losses is None else {"max_losses": a.max_losses})}
+    meta = {"bar": bar, "model": a.model, "labels": dict(zip(SIDES, drawn))}
     create_run(run, prompts, roots, meta)
-    print(f"run {run}: {len(prompts)} prompts, {2 * len(prompts)} briefs, bar {wins} of {pairs}")
+    ceiling = "" if a.max_losses is None else f", at most {a.max_losses} losses"
+    print(f"run {run}: {len(prompts)} prompts, {2 * len(prompts)} briefs, bar {wins} of {pairs}{ceiling}")
 
 
 def missing(run):
@@ -343,8 +347,6 @@ def judge(a):
 
 
 def report(a):
-    if a.max_losses is not None and a.max_losses < 0:
-        die(f"--max-losses takes a count of 0 or more, got {a.max_losses}")
     run = os.path.abspath(a.run)
     bar = load(run, "run.json")["bar"]
     blinded(run)
@@ -364,12 +366,12 @@ def report(a):
         else:
             losses += 1
     print(f"changed side: wins {wins}, losses {losses}, ties {ties}")
-    if a.max_losses is None:
+    if "max_losses" not in bar:
         met = wins >= bar["wins"]
         print(f"bar: {bar['wins']} wins of {bar['pairs']}")
     else:
-        met = losses <= a.max_losses
-        print(f"bar: at most {a.max_losses} losses of {bar['pairs']}")
+        met = losses <= bar["max_losses"]
+        print(f"bar: at most {bar['max_losses']} losses of {bar['pairs']}")
     print(f"result: {'pass' if met else 'inconclusive'}")
     return 0 if met else 1
 
@@ -383,15 +385,14 @@ def main():
     p.add_argument("--baseline", required=True)
     p.add_argument("--changed", required=True)
     p.add_argument("--bar", required=True)
+    p.add_argument("--max-losses", type=int)
     p.add_argument("--model", default=MODEL, choices=("opus", "sonnet", "haiku", "fable"))
     sub.add_parser("status").add_argument("run")
     p = sub.add_parser("blind")
     p.add_argument("run")
     p.add_argument("--seed", type=int)
     sub.add_parser("judge").add_argument("run")
-    p = sub.add_parser("report")
-    p.add_argument("run")
-    p.add_argument("--max-losses", type=int)
+    sub.add_parser("report").add_argument("run")
     a = ap.parse_args()
     try:
         rc = {"init": init, "status": status, "blind": blind, "judge": judge, "report": report}[a.cmd](a)

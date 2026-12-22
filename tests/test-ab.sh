@@ -55,9 +55,9 @@ side() {
   printf '#!/bin/sh\necho "Printed %s $*"\n' "$2" > "$1/scripts/katharsis-exchange-style.sh"
   chmod +x "$1/scripts/katharsis-exchange-style.sh"
 }
-# fresh <dir>: a run of the 3 prompts with every reply written
+# fresh <dir> [init args]: a run of the 3 prompts with every reply written
 fresh() {
-  python3 "$AB" init "$1" --prompts "$T/prompts.json" --baseline "$T/base" --changed "$T/chg" --bar 2/3 >/dev/null 2>&1
+  python3 "$AB" init "$1" --prompts "$T/prompts.json" --baseline "$T/base" --changed "$T/chg" --bar 2/3 "${@:2}" >/dev/null 2>&1
   plant "$1" alpha beta gamma
 }
 
@@ -345,22 +345,33 @@ test_pass_report() {
   outcome "report unblinds a pass at the bar" 0 "$(printf '3 of 3 pairs judged\nchanged side: wins 2, losses 1, ties 0\nbar: 2 wins of 3\nresult: pass')"
 }
 
+# judged_run <dir> <picks...> -- [init args]: a fresh run judged with the picks.
+judged_run() {
+  local dir="$1"; shift; local ps=()
+  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do ps+=("$1"); shift; done
+  [ "$#" -gt 0 ] && shift
+  fresh "$dir" "$@"; python3 "$AB" blind "$dir" --seed 3 >/dev/null
+  picks "$dir" "${ps[@]}" | python3 "$AB" judge "$dir" >/dev/null 2>&1
+}
+
 test_report_max_losses() {
-  run report "$R_P" --max-losses 1
-  outcome "report under --max-losses passes at the loss ceiling" 0 "$(printf '3 of 3 pairs judged\nchanged side: wins 2, losses 1, ties 0\nbar: at most 1 losses of 3\nresult: pass')"
-
-  run report "$R_P" --max-losses 0
-  outcome "report under --max-losses fails one loss past the ceiling, whatever the wins" 1 "$(printf '3 of 3 pairs judged\nchanged side: wins 2, losses 1, ties 0\nbar: at most 0 losses of 3\nresult: inconclusive')"
-
-  local r_t="$T/run-ties"; fresh "$r_t"; python3 "$AB" blind "$r_t" --seed 3 >/dev/null
-  picks "$r_t" t t t | python3 "$AB" judge "$r_t" >/dev/null 2>&1
-  run report "$r_t"
+  judged_run "$T/ml1" w l w -- --max-losses 1
+  run report "$T/ml1"
+  outcome "a run registered with --max-losses passes at the loss ceiling" 0 "$(printf '3 of 3 pairs judged\nchanged side: wins 2, losses 1, ties 0\nbar: at most 1 losses of 3\nresult: pass')"
+  judged_run "$T/ml0" w l w -- --max-losses 0
+  run report "$T/ml0"
+  outcome "one loss past the registered ceiling fails, whatever the wins" 1 "$(printf '3 of 3 pairs judged\nchanged side: wins 2, losses 1, ties 0\nbar: at most 0 losses of 3\nresult: inconclusive')"
+  judged_run "$T/ties" t t t
+  run report "$T/ties"
   outcome "all ties miss the wins bar" 1 "$(printf '3 of 3 pairs judged\nchanged side: wins 0, losses 0, ties 3\nbar: 2 wins of 3\nresult: inconclusive')"
-  run report "$r_t" --max-losses 0
-  outcome "--max-losses replaces the wins bar, so all ties pass" 0 "$(printf '3 of 3 pairs judged\nchanged side: wins 0, losses 0, ties 3\nbar: at most 0 losses of 3\nresult: pass')"
-
-  run report "$R_P" --max-losses -1
-  outcome "report refuses a negative --max-losses" 2 "ab.py: --max-losses takes a count of 0 or more, got -1"
+  judged_run "$T/ties0" t t t -- --max-losses 0
+  run report "$T/ties0"
+  outcome "a loss ceiling replaces the wins bar, so all ties pass" 0 "$(printf '3 of 3 pairs judged\nchanged side: wins 0, losses 0, ties 3\nbar: at most 0 losses of 3\nresult: pass')"
+  same "the ceiling is stored with the run" "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["bar"]["max_losses"])' "$T/ties0/run.json")" 0
+  run init "$T/ml-neg" --prompts "$T/prompts.json" --baseline "$T/base" --changed "$T/chg" --bar 2/3 --max-losses -1
+  outcome "init refuses a negative --max-losses" 2 "ab.py: --max-losses takes a count from 0 to 3, got -1"
+  run init "$T/ml-big" --prompts "$T/prompts.json" --baseline "$T/base" --changed "$T/chg" --bar 2/3 --max-losses 4
+  outcome "init refuses a ceiling above the pair count" 2 "ab.py: --max-losses takes a count from 0 to 3, got 4"
 }
 
 test_report_partial() {

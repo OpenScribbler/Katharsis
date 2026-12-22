@@ -43,9 +43,9 @@ changed style, the pairs judged blind in a shuffled order, and a report of wins 
    ties a reply to its side.
 6. **Report.** `python3 tests/ab.py report RUN` unblinds the verdicts and prints the changed
    side's wins, losses, and ties against the bar. For a change meant to cost less while replying
-   no worse, `report RUN --max-losses N` passes when the changed side loses at most `N` pairs,
-   since ties are the verdict such a change hopes for. Choose `N` before the run and state it in
-   the PR. It exits 0 on `result: pass` and 1 on
+   no worse, a run that `init` registered with `--max-losses N` passes when the changed side loses
+   at most `N` pairs, since ties are the verdict such a change hopes for. The ceiling is stored
+   with the run before any reply exists, as the wins bar is; state it in the PR. It exits 0 on `result: pass` and 1 on
    `result: inconclusive`. A run with pairs still unjudged is inconclusive, and its report shows only
    how many pairs are judged, because counts read between verdicts would unblind the pair just
    judged. An inconclusive run

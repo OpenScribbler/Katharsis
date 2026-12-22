@@ -731,7 +731,7 @@ describe('autonomy level', () => {
   test('an untyped turn carries nothing, and the next typed turn gets the line', { options: { autonomy: 'standard' } }, async ($, on) => {
     withCalls(on);
     expect(lines(await submit($, 'Agent finished', { kind: 'task-notification' }))).toEqual([]);
-    expect(lines(await submit($, 'x'))).toContain(LINE('standard'));
+    expect(lines(await submit($, 'x'))).toEqual([LINE('standard'), '## Autonomy level', 'Calls text for the test.']);
   });
 
   test('both go out again after a compaction', { options: { autonomy: 'standard' } }, async ($, on) => {
