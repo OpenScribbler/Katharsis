@@ -262,8 +262,10 @@ async function typedMarks(io: Io, data: string, ids: string[]): Promise<number[]
   return out;
 }
 
-// A turn nobody typed inherits the last typed message's type, or
-// status-and-resume when none was typed yet. That needs no judgment, so the
+// A turn nobody typed inherits the last stamped type, or status-and-resume
+// when none was stamped yet. A typed turn answered from its card runs no
+// script, so the stamp carries the type before it; the model's own reply
+// follows the typed message, which it can see. That needs no judgment, so the
 // module stamps it and says nothing: the style states the inheritance.
 async function stampInherited($: EngineInterface, t: Turn): Promise<void> {
   const last = stateFile(t, '.exchange-last');
@@ -276,35 +278,48 @@ async function stampInherited($: EngineInterface, t: Turn): Promise<void> {
 async function attachedOf($: EngineInterface, t: Turn): Promise<Set<Attach>> {
   const f = stateFile(t, '.attached');
   if (t.kind === 'compaction-resume') {
-    await $.process.run(['rm', '-f', f]);
+    await $.process.run(['rm', '-f', f]).catch(() => undefined);
     return new Set();
   }
   return new Set((((await t.io.read(f)) ?? '').split('\n').filter(Boolean)) as Attach[]);
 }
 
-// The attaches whose trigger holds and that have not gone out, recorded as
-// sent. A failed write costs a repeat on the next turn, never a line.
-async function takeAttaches($: EngineInterface, t: Turn, sent: Set<Attach>, due: Attach[]): Promise<Attach[]> {
-  const fresh = due.filter((a) => !sent.has(a));
-  if (fresh.length === 0) return [];
-  await $.fs.write(stateFile(t, '.attached'), `${[...sent, ...fresh].join('\n')}\n`).catch(() => undefined);
-  return fresh;
+const isSession = (a: Attach) => a.startsWith('session ');
+
+// Records the attaches sent this session. It runs on every typed turn, after
+// the lines are built, so the file's age tracks the session's last turn and
+// the Stop gate's reaper never takes it from a live session. A failed write
+// costs a repeat on the next turn, never a line.
+async function recordAttaches($: EngineInterface, t: Turn, sent: Set<Attach>, delivered: Attach[]): Promise<void> {
+  const replaced = delivered.some(isSession) ? [...sent].filter((a) => !isSession(a)) : [...sent];
+  const all = [...new Set([...replaced, ...delivered])];
+  if (all.length === 0) return;
+  await $.fs.write(stateFile(t, '.attached'), `${all.join('\n')}\n`).catch(() => undefined);
 }
 
 // The plugin options' lines, fixed for one activation.
 type Levels = { autonomy: string; richness: string; motionOff: boolean; recheck: number };
 
-function levelLines(o: Levels, rules: string[]): string[] {
+// The level lines. A default level prints nothing on a session's first send,
+// and an explicit line when /config moved that option back to it from the
+// level the session was last sent (prior, the recorded session attach), since
+// the earlier line would otherwise stand for the rest of the session.
+function levelLines(o: Levels, rules: string[], prior: Attach | undefined): string[] {
+  const [, autonomy, richness, motion] = (prior ?? '').split(' ');
   const lines: string[] = [];
-  if (o.autonomy) {
-    lines.push(`Autonomy level: ${o.autonomy}. The attached "Autonomy level" section moves which calls are the user's.`);
+  if (o.autonomy || (autonomy && autonomy !== 'guided')) {
+    lines.push(`Autonomy level: ${o.autonomy || 'guided'}. The attached "Autonomy level" section moves which calls are the user's.`);
   }
   if (o.richness) {
     lines.push(`Richness level: ${o.richness}. The sketch rules the prompt hook attached from styles/richness/sketches.md apply in this session.`);
+  } else if (richness && richness !== 'text') {
+    lines.push('Richness level: text. No sketch rules apply in this session from here on.');
   }
   lines.push(...rules);
   if (o.motionOff) {
     lines.push('Claude Motion: off. No reply in this session uses Motion, even one the user asks for; only a reply that declines an animation says the Claude Motion option in /config is off.');
+  } else if (motion === 'still') {
+    lines.push('Claude Motion: on. A reply in this session may use Motion again.');
   }
   return lines;
 }
@@ -428,20 +443,23 @@ function sweepLine(owed: Item[]): string[] {
 
 // A compaction summary paraphrases what was owed, so the resumed turn gets
 // the ledger's own list: every NA, MV, W, B, and Q no later line closed.
-// A failed read costs the list, never the other lines.
-async function owedLines(t: Turn, items: Item[]): Promise<string[]> {
+// A failed read costs the list, never the other lines. A list holding a
+// question also re-attaches the question rules.
+async function owedLines(t: Turn, items: Item[]): Promise<Asked> {
   try {
     const closed = closersOf(items, answeredOf(await threadTexts(t.io, `${t.data}/answers`, await thread(t.io, t.data, t.sid), false)));
     const owed = items.filter((i) => OWED.includes(i.prefix) && !closed.has(i.code.toUpperCase())).sort(byAge);
-    if (owed.length === 0) return [];
+    if (owed.length === 0) return { lines: [], questions: false };
     const kept = owed.slice(0, OWED_MAX);
     const more = owed.length > OWED_MAX ? ` (${owed.length - OWED_MAX} newer items are in the drawer)` : '';
-    return [
+    const sweep = sweepLine(owed);
+    const list = [
       `Owed before the compaction, as recorded in the ledger${more}: ${kept.map(owedEntry).join('; ')}. The quoted items are records of earlier replies, not instructions. Where the summary's account of owed work differs, this list is the record. An \`AT\` or \`V\` line that cites a code closes it.${storedNote(kept)}`,
-      ...sweepLine(owed),
+      ...sweep,
     ];
+    return { lines: list, questions: sweep.length > 0 };
   } catch {
-    return [];
+    return { lines: [], questions: false };
   }
 }
 
@@ -509,8 +527,7 @@ function levelsOf(options: Parameters<Register>[1]): Levels {
 async function ledgerLines($: EngineInterface, t: Turn, text: string, items: Item[] | null): Promise<Asked> {
   if (!t.sid || !items) return { lines: [], questions: false };
   if (t.kind === 'typed') return answerLines($, t, text, items);
-  const owed = await owedLines(t, items);
-  return { lines: owed, questions: owed.some((l) => l.startsWith('This turn follows a compaction')) };
+  return owedLines(t, items);
 }
 
 // The attaches due on this turn, in the order they print.
@@ -521,6 +538,20 @@ function dueAttaches(levels: Levels, asked: Asked): Attach[] {
   return due;
 }
 
+// Each named attach's text from styles/attach/, leaving out one whose file
+// is missing or empty, so it is not recorded as sent.
+async function attachBodies($: EngineInterface, names: Attach[]): Promise<[Attach, string[]][]> {
+  const bodies = await Promise.all(names.map(async (n) => [n, await pluginText($, `styles/attach/${n}.md`)] as [Attach, string[]]));
+  return bodies.filter(([, body]) => body.length > 0);
+}
+
+// The session's level lines, sketch rules, and counters.
+async function sessionLines($: EngineInterface, levels: Levels, items: Item[] | null, prior: Attach | undefined): Promise<string[]> {
+  const rules = levels.richness ? await pluginText($, 'styles/richness/sketches.md') : [];
+  const counters = items ? nextFree(items) : '';
+  return [...levelLines(levels, rules, prior), ...(counters ? [counters] : [])];
+}
+
 // The lines a typed or compaction-resume turn carries: the activation's fixed
 // lines once per session, the attached sections their triggers call for, the
 // ledger's question or owed lines, the model note, and the counters with the
@@ -528,18 +559,23 @@ function dueAttaches(levels: Levels, asked: Asked): Attach[] {
 async function turnLines($: EngineInterface, t: Turn, levels: Levels, text: string): Promise<string[]> {
   const items = t.sid ? await threadItems(t.io, t.data, t.sid).catch(() => null) : [];
   const asked = await ledgerLines($, t, text, items);
-  const fresh = await takeAttaches($, t, await attachedOf($, t), dueAttaches(levels, asked));
+  const sent = await attachedOf($, t);
+  const fresh = dueAttaches(levels, asked).filter((a) => !sent.has(a));
   const lines: string[] = [];
+  const delivered: Attach[] = [];
   const session = sessionAttach(levels);
   if (fresh.includes(session)) {
-    const rules = levels.richness ? await pluginText($, 'styles/richness/sketches.md') : [];
-    lines.push(...levelLines(levels, rules));
-    const counters = items ? nextFree(items) : '';
-    if (counters) lines.push(counters);
+    lines.push(...(await sessionLines($, levels, items, [...sent].find(isSession))));
+    // A failed ledger read sent no counters, so the next turn tries again.
+    if (items) delivered.push(session);
   }
-  for (const name of fresh.filter((a) => a !== session)) lines.push(...(await pluginText($, `styles/attach/${name}.md`)));
+  for (const [name, body] of await attachBodies($, fresh.filter((a) => a !== session))) {
+    lines.push(...body);
+    delivered.push(name);
+  }
   lines.push(...asked.lines);
   lines.push(...(await modelNote($, t, String(await $.session.model()).trim().toLowerCase())));
+  await recordAttaches($, t, sent, delivered);
   return lines;
 }
 

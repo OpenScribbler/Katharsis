@@ -746,6 +746,19 @@ describe('autonomy level', () => {
     expect(lines(await submit($, 'x'))).toEqual([LINE('autonomous')]);
   });
 
+  test('a change back to guided says so, since the earlier line would stand', async ($, on) => {
+    const w = withCalls(on);
+    w.files.set(`${DATA}/.attached-${SID}`, 'session autonomous text motion\ncalls\n');
+    expect(lines(await submit($, 'x'))).toEqual([LINE('guided')]);
+    expect(w.files.get(`${DATA}/.attached-${SID}`)).toBe('calls\nsession guided text motion\n');
+  });
+
+  test('a change back to text and to Motion on says so', async ($, on) => {
+    const w = withCalls(on);
+    w.files.set(`${DATA}/.attached-${SID}`, 'session guided rich still\n');
+    expect(lines(await submit($, 'x'))).toEqual(['Richness level: text. No sketch rules apply in this session from here on.', 'Claude Motion: on. A reply in this session may use Motion again.']);
+  });
+
   test('a style other than Katharsis gets no line at any level', { options: { autonomy: 'autonomous' } }, async ($, on) => {
     world(on, { outputStyle: 'Concise' });
     expect(lines(await submit($, 'x'))).toEqual([]);
@@ -790,11 +803,38 @@ describe('attached question rules', () => {
     expect(lines(await submit($, 'This session is being continued from a previous conversation'))).toContain(QS);
   });
 
-  test('a missing attach file costs only its own text', async ($, on) => {
+  test('a missing attach file costs only its own text, and is not recorded as sent', async ($, on) => {
     const w = world(on, { outputStyle: 'katharsis:Katharsis' }, { [LEDGER_Q]: q1 });
     const out = lines(await submit($, 'x'));
     expect(out.some((l) => l.startsWith('Open questions'))).toBe(true);
-    expect(w.files.get(`${DATA}/.attached-${SID}`)).toContain('questions');
+    expect(w.files.get(`${DATA}/.attached-${SID}`)).not.toContain('questions');
+    w.attaches = { questions: `${QS}\n` };
+    expect(lines(await submit($, 'y'))).toContain(QS);
+  });
+
+  test('a failed ledger read leaves the session lines unrecorded, so the counters come on the next turn', async ($, on) => {
+    const w = withQs(on, { [LEDGER_Q]: q1 });
+    w.failRead = 'ledger';
+    expect(lines(await submit($, 'x')).some((l) => l.startsWith('Katharsis codes continue'))).toBe(false);
+    expect(w.files.get(`${DATA}/.attached-${SID}`) ?? '').not.toContain('session');
+    w.failRead = undefined;
+    expect(lines(await submit($, 'y')).some((l) => l.startsWith('Katharsis codes continue'))).toBe(true);
+  });
+
+  test('every typed turn rewrites the record, so its age tracks the last turn', async ($, on) => {
+    const w = withQs(on);
+    await submit($, 'x');
+    const f = `${DATA}/.attached-${SID}`;
+    w.files.set(f, `${w.files.get(f)}${w.files.get(f)}`);
+    await submit($, 'y');
+    expect(w.files.get(f)?.split('\n').filter(Boolean).length).toBe(1);
+  });
+
+  test('a failed rm on a compaction resume still carries the resumed lines', async ($, on) => {
+    const w = withQs(on, { [LEDGER_Q]: q1 });
+    await submit($, 'x');
+    w.failRm = true;
+    expect(lines(await submit($, 'This session is being continued from a previous conversation'))).toContain(QS);
   });
 });
 

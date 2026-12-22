@@ -19,6 +19,8 @@ refute() { local name="$1"; shift; if "$@"; then bad "$name"; else ok; fi; }
 # has <text> <needle>: the text holds the needle
 has() { case "$1" in *"$2"*) return 0;; *) return 1;; esac; }
 lacks() { ! has "$1" "$2"; }
+# same <name> <got> <want>: passes when the two strings are equal
+same() { if [ "$2" = "$3" ]; then ok; else bad "$1: got <$2> want <$3>"; fi; }
 last_line_is() { [ "$(printf '%s\n' "$1" | tail -1)" = "$2" ]; }
 
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -92,7 +94,7 @@ test_two_types() {
 # the skeleton.
 test_bad_input() {
   local args rc
-  for args in "" "--full" "nonsense" "work-request nonsense" "work-request work-request" "a b c"; do
+  for args in "" "--full" "nonsense" "work-request nonsense" "work-request work-request" "a b c" "work.request"; do
     # shellcheck disable=SC2086
     run $args >/dev/null; rc=$?
     expect "bad input '$args' rc=$rc want=2" [ "$rc" -eq 2 ]
@@ -101,6 +103,17 @@ test_bad_input() {
   refute "type list includes README" grep -qx "  README" "$T/err"
   refute "type list includes the template" grep -qx "  katharsis-style-template" "$T/err"
   expect "type list missing default" grep -qx "  default" "$T/err"
+}
+
+# A --full read of a guidance file awk cannot open exits 1 with no END line,
+# so the Stop gate counts it as cut short, not read.
+test_unreadable_full() {
+  local out rc
+  ln -s "$T/missing.md" "$T/styles/ghost.md"
+  out="$(run --full ghost)"; rc=$?
+  expect "an unreadable --full read exits 1, got $rc" [ "$rc" -eq 1 ]
+  expect "an unreadable --full read prints no END line" lacks "$out" "=== END: ghost ==="
+  rm -f "$T/styles/ghost.md"
 }
 
 # A --full read cut by `| head` lacks the END line, and the stamp is written
@@ -152,6 +165,24 @@ shipped_types() {
   find "$ROOT/styles" -maxdepth 1 -name '*.md' | sed 's#.*/##; s#\.md$##' |
     grep -vx -e README -e katharsis-style-template | sort -u
 }
+# Every shipped type, through the real script and guidance files: a plain run
+# prints its exact line and stamps the type, and --full prints the file
+# without its Cues section, then END.
+test_every_type() {
+  local t out want
+  for t in $(shipped_types); do
+    out="$(KATHARSIS_DIR="$ROOT" KATHARSIS_DATA="$T/every" CLAUDE_CODE_SESSION_ID=every "$SCRIPT" "$t")"
+    want="$(printf '=== PRIMARY: %s — stamped; the style'"'"'s card for this type shapes the reply ===\n\n=== END: %s ===' "$t" "$t")"
+    same "plain $t" "$out" "$want"
+    same "plain $t stamp" "$(cut -f2 "$T/every/.exchange-state-every")" "$t"
+    out="$(KATHARSIS_DIR="$ROOT" KATHARSIS_DATA="$T/every" CLAUDE_CODE_SESSION_ID=every "$SCRIPT" --full "$t")"
+    want="$(printf '=== PRIMARY: %s — governs the opening line, the exclusion list, and the ceiling ===\n\n' "$t"
+      awk '/^## / { cues = ($0 == "## Cues") } !cues' "$ROOT/styles/$t.md"
+      printf '\n=== END: %s ===' "$t")"
+    same "full $t" "$out" "$want"
+  done
+}
+
 test_table_drift() {
   local rows files t drift=""
   rows="$(sed -n 's/^| `\([a-z-]*\)` |.*/\1/p' "$ROOT/output-styles/katharsis.md" | sort -u)"
@@ -191,9 +222,10 @@ test_style_content() {
    request as the turn's first other tool call"
   expect "the workflow runs the script on a turn with no tool call" has "$(section_of "$style" "## Workflow")" 'A reply that makes no tool call runs no script'
   for a in "$ROOT"/styles/attach/*.md; do
-    head="$(grep -m1 '^## ' "$a")"
-    expect "${a##*/} has no heading" [ -n "$head" ]
-    refute "the style still holds the attached section '$head'" grep -qxF "$head" "$style"
+    expect "${a##*/} has no heading" grep -q '^## ' "$a"
+    while IFS= read -r head; do
+      refute "the style still holds the attached section '$head'" grep -qxF "$head" "$style"
+    done < <(grep '^## ' "$a")
   done
   for head in '## Reference codes' '## When a call is mine' '## Questions'; do
     expect "styles/README.md lost '$head'" grep -qxF "$head" "$readme"
@@ -206,8 +238,10 @@ test_full
 test_two_types
 test_bad_input
 test_cut_read
+test_unreadable_full
 test_directories
 test_style_bodies
+test_every_type
 test_table_drift
 test_style_content
 

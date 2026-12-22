@@ -172,7 +172,7 @@ try:
     for x in reversed(uses):
         cmd = str((x.get("input") or {}).get("command", ""))
         if run_re.search(cmd):
-            if "--full" in cmd:
+            if re.search(r"katharsis-exchange-style\.sh\s+--full\b", cmd):
                 out = results.get(x.get("id"), "")
                 read = f"=== END: {stamp_type} ===" in out[out.rfind("=== PRIMARY: "):]
             break
@@ -213,7 +213,7 @@ elif trigger == "typed" and tool_calls == 0:
     rec["status"] = "carded"
 elif trigger == "bash-input":
     # No hook could have stamped this turn, so the type is whatever the last
-    # typed message set; a session whose first turn is a `!` has nothing to
+    # script run stamped (a carded turn stamps nothing); a session whose first turn is a `!` has nothing to
     # inherit and falls to the style's default for an untyped turn.
     rec["status"] = "inherited"
     rec["type"] = "status-and-resume"

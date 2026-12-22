@@ -73,8 +73,8 @@ Then, in a Claude Code session:
 /katharsis:setup
 ```
 
-Setup does the one thing a plugin cannot do for itself. The style has the model run one script
-per turn, and at the `rich` richness level a second one to render a diagram or reserve and open
+Setup does the one thing a plugin cannot do for itself. The style has the model run one script on
+each typed turn that makes a tool call, and at the `rich` richness level a second one to render a diagram or reserve and open
 a video; a question page you ask for runs the second script at any level. In
 default permission
 mode each Bash call prompts on first use in every session, so setup adds one entry per script to
@@ -184,8 +184,9 @@ stores the name in the session record. `claude plugin test .` runs the module's 
    or `rich` [richness level](#richness-level), it adds one line naming that level and attaches the
    sketch rules from `styles/richness/sketches.md`. With the [Claude Motion](#claude-motion) option
    off, it adds one line at every richness level saying no reply uses Motion. Each of these goes out
-   once per session, again after a compaction, and again when `/config` changes the option, and the
-   hook records what it sent in `.attached-<session>`.
+   once per session, again after a compaction, and again when `/config` changes the option. A
+   change back to `guided`, `text`, or Motion on sends a line naming the default, so the earlier
+   line stops standing. The hook records what it sent in `.attached-<session>`.
 2. **The model classifies the message** with the cue table in the style, then runs
    `scripts/katharsis-exchange-style.sh <type>` in the same request as its first other tool call,
    so the stamp costs no extra round trip. The script stamps the type for the Stop hook and prints
@@ -457,7 +458,7 @@ answer line stays prose, and a sketch never repeats a fact the prose states.
 At `sketch` or `rich`, `hooks/register.ts` adds one line naming the level and attaches the sketch
 rules in `styles/richness/sketches.md`, on the session's first typed message, again after a
 compaction, whose summary drops them, and again when the level changes in `/config`; the
-file `.sketches-<session>` in `~/.claude/katharsis-data/` records that they went out. At `text`, the
+file `.attached-<session>` in `~/.claude/katharsis-data/` records that they went out. At `text`, the
 hook adds nothing for this option, and neither output style carries sketch rules at any level beyond
 the question-round section's pointer to `styles/richness/sketches.md` for a question page.
 
@@ -667,7 +668,7 @@ full list of what 0.3.0 removed.
 | `styles/richness/sketches.md` | Sketch rules | The rules for an inline text sketch, for a rendered diagram of a shape too dense for one, for a question round's page, for a local video, and for Claude Motion animations, attached by the prompt hook at the `sketch` or `rich` richness level. Its question-page rules apply at every level. Not an exchange type. |
 | `scripts/katharsis-exchange-style.sh` | Script | Stamps the type and prints one line, or with `--full` the type's guidance file. The model runs it beside its first other tool call on a typed turn. |
 | `scripts/katharsis-artifact.sh`, `assets/pages/` | Script | At the `rich` richness level, renders a diagram too dense for an inline sketch with D2 or the Mermaid CLI, writes it as an HTML page under `~/.claude/katharsis-data/pages/` with the Flexoki stylesheet and theme toggle from `assets/pages/`, and opens it. With no renderer, or when a render fails, it says so and the reply draws an inline sketch instead. At any level, it also writes the page for a question round when your message asks for one, and refuses a body that holds a script or a remote reference. For video, it names the installed video tool, reserves a video file there for vhs, ffmpeg, or Remotion to write, and opens the video; it never runs the video tool. |
-| `hooks/register.ts` | Hooks module | The prompt hook: the per-turn reminder, the active-session marker, the handoff chain link, the session record, the answers to the latest Questions round, the next free code numbers, the autonomy level when it is not `guided`, the richness level and the sketch rules when it is not `text`, the Claude Motion off line when that option is off, and a `Recheck` line for each open question at or past the question recheck count. Under a bare `outputStyle` of `Katharsis` or `Katharsis coding` that no output style file of your own goes by, it adds only a line on the session's first turn naming the qualified style to pick; a bare name such a file goes by counts as Katharsis. |
+| `hooks/register.ts` | Hooks module | The prompt hook: the inherited stamp on an untyped turn, the attached sections, the active-session marker, the session record, the answers to the last Questions round, the owed list after a compaction, the model note, the handoff chain link, the next free code numbers, the autonomy level when it is not `guided`, the richness level and the sketch rules when it is not `text`, the Claude Motion off line when that option is off, and a `Recheck` line for each open question at or past the question recheck count. Under a bare `outputStyle` of `Katharsis` or `Katharsis coding` that no output style file of your own goes by, it adds only a line on the session's first turn naming the qualified style to pick; a bare name such a file goes by counts as Katharsis. |
 | `hooks/ledger.ts`, `session.ts`, `answers.ts`, `suggest.ts`, `style.ts` | Hooks module | The ledger reader the prompt hook, the drawer, and `kref` share; the session record; the answer parser; the agreement rate behind the autonomy suggestion; whether the output style Claude Code loaded is Katharsis, which the prompt hook and the drawer share. |
 | `hooks/drawer.tsx`, `drawer-model.ts`, `links.ts` | Hooks module | [The drawer](#the-drawer): the drawer `/kdrawer` opens, the reply chips, and the optional band. It also adds a model-written title to the session record. |
 | `scripts/stop-classify.sh` | Hook | Stop: consumes the stamp, records a gate miss, an inherited `!` turn, or a truncated read of the guidance to telemetry, and never holds the reply. |

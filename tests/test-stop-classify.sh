@@ -275,6 +275,13 @@ case_19_12() {
   before="$(misses)"
   run "$TPAY"
   check "a plain run with no output is no truncated read" "$(misses)" "$before"
+
+  # --full belonging to another command in the same call is no --full read.
+  tr_read "" "git log --full-history -1 >/dev/null; scripts/katharsis-exchange-style.sh approval >/dev/null" ""
+  stamp sess-a
+  before="$(misses)"
+  run "$TPAY"
+  check "another command's --full is no truncated read" "$(misses)" "$before"
 }
 
 # 13. an unstamped typed turn with no tool call answered from its card:

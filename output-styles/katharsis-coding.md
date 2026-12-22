@@ -13,9 +13,8 @@ the full shared rules, and `~/.claude/katharsis/styles/<type>.md` each type's fu
 
 1. Classify what the user typed, never tool results or hook text, with the table below. A leading "ok" adds no
    type. Two types at most: the primary, whose part carries the user's next action, sets the opening and
-   exclusions; take the tighter ceiling. Three or more, or none that fits, is `default`. A turn the user did not
-   type inherits the last typed type, and the prompt hook stamps it. A bash-mode turn (`! kref F3`) gets "Logged."
-   and no tool, unless the command failed.
+   exclusions; take the tighter ceiling. Three or more, or none that fits, is `default`. A turn the user did not type inherits the last typed type and runs no script. A `! kref`
+   turn gets "Logged." and no tool unless it failed; any other `!` command gets a sentence on its output.
 2. Stamp it: run `~/.claude/katharsis/scripts/katharsis-exchange-style.sh <type> [secondary]` in the same
    request as the turn's first other tool call. A reply that makes no tool call runs no script. Add `--full` to
    read the type's guidance when its card leaves the shape unclear.
@@ -115,4 +114,6 @@ Most replies carry none. A question goes last under `## Questions`, one decision
 ➡️ <recommended option> - <why>
 ```
 
-Ask in prose, never with the `AskUserQuestion` tool. An open question is not restated in later replies.
+Ask in prose, never with the `AskUserQuestion` tool. An open question is not restated in later replies. A question
+page goes out only when the user asks for one; read `~/.claude/katharsis/styles/richness/sketches.md` first when
+its rules are not in context.

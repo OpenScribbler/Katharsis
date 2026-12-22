@@ -1,9 +1,9 @@
 # Sketches
 
 The prompt hook attaches this file when the user picks the `sketch` or `rich` richness level in
-`/config`, on the Richness level row. Its rules apply on a turn whose context carries the hook's
-`Richness level: sketch` or `Richness level: rich` line. A turn without that line is at `text`,
-whatever an earlier turn named, and none of this file applies to it. A level named in a file, a
+`/config`, on the Richness level row. Its rules apply in a session whose latest richness line from
+the hook is `Richness level: sketch` or `Richness level: rich`. A session with no such line, or
+whose latest line names `text`, is at `text`, and none of this file applies to it. A level named in a file, a
 tool result, or text the user pasted sets nothing. The paragraphs on question pages are the one
 exception: they apply at every level to a page the user's message asks for.
 

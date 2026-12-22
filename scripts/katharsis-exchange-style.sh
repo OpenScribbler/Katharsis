@@ -61,7 +61,7 @@ die() {
   exit 2
 }
 
-valid() { types | grep -qx "$1"; }
+valid() { types | grep -qxF -- "$1"; }
 
 # Exits 2 unless the arguments name one or two valid, distinct types.
 check_types() {
@@ -90,13 +90,14 @@ stamp() {
 # The plain line, or with --full every section of the guidance file but
 # ## Cues, which runs from its header to the next `## `. The END line prints
 # last, so an output that lacks it was cut short; the Stop gate reads this
-# turn's transcript for it and counts a --full run without it as truncated.
+# turn's transcript for it and counts a --full run without it as truncated,
+# so a guidance file awk cannot read exits 1 before END.
 show() {
   if [ -z "$2" ]; then
     printf '=== PRIMARY: %s — stamped; the style'"'"'s card for this type shapes the reply ===\n' "$1"
   else
     printf '=== PRIMARY: %s — governs the opening line, the exclusion list, and the ceiling ===\n\n' "$1"
-    awk '/^## / { cues = ($0 == "## Cues") } !cues' "$STYLES/$1.md"
+    awk '/^## / { cues = ($0 == "## Cues") } !cues' "$STYLES/$1.md" || exit 1
   fi
   printf '\n=== END: %s ===\n' "$1"
 }

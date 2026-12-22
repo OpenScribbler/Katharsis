@@ -31,6 +31,8 @@ export type World = {
   // walk that loops ends and fails its count instead of hanging.
   lists?: number;
   failGit?: boolean;
+  // rm throws.
+  failRm?: boolean;
   gitInit?: unknown;
   onGit?: () => void;
   notes?: Record<string, string>;
@@ -159,6 +161,7 @@ function runProcess(w: World, argv: string[], init: World['gitInit']) {
     w.onGit?.();
     if (w.failGit) throw new Error('git timed out');
   }
+  if (argv[0] === 'rm' && w.failRm) throw new Error('rm failed');
   if (argv[0] === 'rm') argv.slice(2).forEach((p) => w.files.delete(p));
   return { exitCode: 0, stdout: argv[0] === 'git' ? 'main\n' : '', stderr: '' };
 }

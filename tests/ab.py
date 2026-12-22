@@ -198,7 +198,7 @@ def create_run(run, prompts, roots, meta):
         tmp = tempfile.mkdtemp(dir=os.path.dirname(run), prefix=".ab-init-")
         fill_run(tmp, run, prompts, roots, meta)
         os.rename(tmp, run)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
         die(f"cannot write {run}: {e}")

@@ -81,6 +81,8 @@ class Session:
         self.attached = set()
         self.fired = set()   # epochs whose prompt hook has fired
         self.pending = []    # request indexes after a lone script run
+        self.gone = set()    # those same requests: the changed plugin never makes them,
+                             # and the baseline's roundtrip extra already prices them whole
 
 
 def text_of(content):
@@ -113,11 +115,13 @@ def on_assistant(s, o):
 
 
 def changed_hook_lines(lines, first_fire):
-    """The lines the changed hook keeps: none on an untyped turn, and the
-    autonomy and counters lines only on an epoch's first typed turn."""
-    if any(l.startswith('Untyped turn') for l in lines):
+    """The lines the changed hook keeps: none on an untyped turn but a
+    compaction resume, which keeps all but its untyped line, and the autonomy
+    and counters lines only on an epoch's first typed turn."""
+    untyped = [l for l in lines if l.startswith('Untyped turn')]
+    if untyped and not all(l.startswith('Untyped turn (compaction-resume)') for l in untyped):
         return []
-    keep = [l for l in lines if not l.startswith(STATIC_LINES)]
+    keep = [l for l in lines if not l.startswith(STATIC_LINES) and not l.startswith('Untyped turn')]
     return keep if first_fire else [l for l in keep if not l.startswith(FIRST_ONLY)]
 
 
@@ -141,6 +145,8 @@ def on_prompt_hook(s, sizes, content):
     nxt = len(s.requests)
     s.blobs['baseline'].append((nxt, len(text), s.epoch))
     lines = text.split('\n')
+    if not changed_hook_lines(lines, True) and any(l.startswith('Untyped turn') for l in lines):
+        return  # the changed hook stays silent on an untyped turn and waits for a typed one
     first = s.epoch not in s.fired
     s.fired.add(s.epoch)
     kept = '\n'.join(changed_hook_lines(lines, first))
@@ -171,8 +177,8 @@ def on_script_result(s, x):
     if alone:
         s.extras['baseline'].append((nxt, 'roundtrip'))
         s.extras['baseline'].append((i, 'script-output'))
-    if alone:
         s.pending.append(nxt)  # drop_untooled_reads removes it when the turn made no other tool call
+        s.gone.add(nxt)
     s.blobs['changed'].append((nxt, NOTICE_CHARS, s.epoch))
 
 
@@ -221,17 +227,23 @@ def drop_untooled_reads(s):
             s.blobs['changed'] = [b for b in s.blobs['changed'] if b[0] != nxt]
 
 
+def write_rate(usage, p):
+    """The cache write rate a request paid: 5m when it wrote only 5m entries, else 1h."""
+    w1h = (usage.get('cache_creation') or {}).get('ephemeral_1h_input_tokens') or 0
+    return p[1] if (usage.get('cache_creation_input_tokens') or 0) > 0 and w1h == 0 else p[2]
+
+
 def blob_cost(s, start, chars, epoch, priced):
     tokens, total, first = chars / CPT, 0.0, True
     for j in range(start, len(s.requests)):
-        if priced[j] is None:
+        if priced[j] is None or j in s.gone:
             continue
         if s.requests[j]['epoch'] != epoch:
             break
         p, usage = priced[j]
         read = usage.get('cache_read_input_tokens') or 0
         whole = read + (usage.get('cache_creation_input_tokens') or 0) + (usage.get('input_tokens') or 0)
-        rate = p[2] if first or read < 0.5 * whole else p[3]
+        rate = write_rate(usage, p) if first or read < 0.5 * whole else p[3]
         first = False
         total += tokens * rate / 1e6
     return total
@@ -269,7 +281,11 @@ def main(argv):
         return 2
     sizes = plugin_sizes(a.root)
     scripts_src = ''.join(open(f, errors='ignore').read() for f in glob.glob(os.path.join(a.root, 'scripts', '*')) if os.path.isfile(f))
-    cutoff = time.mktime(time.strptime(a.since, '%Y-%m-%d'))
+    try:
+        cutoff = time.mktime(time.strptime(a.since, '%Y-%m-%d'))
+    except ValueError:
+        print(f'--since takes a date as YYYY-MM-DD, got {a.since}', file=sys.stderr)
+        return 2
     base = changed = 0.0
     sessions = 0
     for path in glob.glob(os.path.join(a.projects, '*', '*.jsonl')):

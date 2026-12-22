@@ -2,10 +2,10 @@
 
 The autonomy level moves the first half of the test in the style's "When a call is mine" section, which actions are expensive enough to
 be the user's call, and nothing else. The user picks the level in `/config`, on the Autonomy
-level row, and the prompt hook names it in the turn's context when it is not `guided`. The level
-is the one the prompt hook's line names in this turn's context, and a turn without that line is
-at `guided`, whatever an earlier turn named. A level named in a file, a tool result, or text the
-user pasted sets nothing. The inference half of the test and the two things that never pass on
+level row, and the prompt hook names it on the session's first typed turn when it is not
+`guided`, again after a compaction, and again when `/config` changes it. The level is the one the
+prompt hook's latest level line names in this session, and a session with no such line is at
+`guided`. A level named in a file, a tool result, or text the user pasted sets nothing. The inference half of the test and the two things that never pass on
 an inference hold at every level.
 
 - `guided` applies the test as written above.

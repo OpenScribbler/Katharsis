@@ -352,6 +352,13 @@ test_report_max_losses() {
   run report "$R_P" --max-losses 0
   outcome "report under --max-losses fails one loss past the ceiling, whatever the wins" 1 "$(printf '3 of 3 pairs judged\nchanged side: wins 2, losses 1, ties 0\nbar: at most 0 losses of 3\nresult: inconclusive')"
 
+  local r_t="$T/run-ties"; fresh "$r_t"; python3 "$AB" blind "$r_t" --seed 3 >/dev/null
+  picks "$r_t" t t t | python3 "$AB" judge "$r_t" >/dev/null 2>&1
+  run report "$r_t"
+  outcome "all ties miss the wins bar" 1 "$(printf '3 of 3 pairs judged\nchanged side: wins 0, losses 0, ties 3\nbar: 2 wins of 3\nresult: inconclusive')"
+  run report "$r_t" --max-losses 0
+  outcome "--max-losses replaces the wins bar, so all ties pass" 0 "$(printf '3 of 3 pairs judged\nchanged side: wins 0, losses 0, ties 3\nbar: at most 0 losses of 3\nresult: pass')"
+
   run report "$R_P" --max-losses -1
   outcome "report refuses a negative --max-losses" 2 "ab.py: --max-losses takes a count of 0 or more, got -1"
 }
