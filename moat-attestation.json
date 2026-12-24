@@ -1,57 +1,57 @@
 {
   "schema_version": 1,
-  "attested_at": "2026-12-22T23:23:35Z",
+  "attested_at": "2026-12-24T04:23:54Z",
   "publisher_workflow_ref": ".github/workflows/moat-publisher.yml@refs/heads/main",
   "private_repo": false,
   "items": [
     {
       "name": "commit",
       "content_hash": "sha256:c82fab9331c6e522f44f2c097d00eacd65598707b12cf806a0f3133e9afa449d",
-      "source_ref": "67f34c49235e41efbeb2cf177f726aac693e8543",
+      "source_ref": "89ebbdb535867facac74aa6f7f2f5aacb2b75f49",
       "rekor_log_id": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=",
-      "rekor_log_index": 4553044931
+      "rekor_log_index": 4574126720
     },
     {
       "name": "pr",
       "content_hash": "sha256:6ce2a1255b4bd83373fdd43e160cfce02465568f195c44d4131d1f1282ede4f3",
-      "source_ref": "67f34c49235e41efbeb2cf177f726aac693e8543",
+      "source_ref": "89ebbdb535867facac74aa6f7f2f5aacb2b75f49",
       "rekor_log_id": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=",
-      "rekor_log_index": 4553045209
+      "rekor_log_index": 4574126786
     },
     {
       "name": "review-reply",
       "content_hash": "sha256:d658907f5c6188b775ddb92d237e6a4f90906aa72f47a37003e4ac96f487373a",
-      "source_ref": "67f34c49235e41efbeb2cf177f726aac693e8543",
+      "source_ref": "89ebbdb535867facac74aa6f7f2f5aacb2b75f49",
       "rekor_log_id": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=",
-      "rekor_log_index": 4553045309
+      "rekor_log_index": 4574126806
     },
     {
       "name": "rules-check",
       "content_hash": "sha256:e49ade26503c6888a70826b48947874e1bf024edf716520414e7e7a9e5073635",
-      "source_ref": "67f34c49235e41efbeb2cf177f726aac693e8543",
+      "source_ref": "89ebbdb535867facac74aa6f7f2f5aacb2b75f49",
       "rekor_log_id": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=",
-      "rekor_log_index": 4553045485
+      "rekor_log_index": 4574126827
     },
     {
       "name": "setup",
       "content_hash": "sha256:cbd34f0ec8bc41cda284899daffd05368a32f86bdc669c863396f3e677b2386a",
-      "source_ref": "67f34c49235e41efbeb2cf177f726aac693e8543",
+      "source_ref": "89ebbdb535867facac74aa6f7f2f5aacb2b75f49",
       "rekor_log_id": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=",
-      "rekor_log_index": 4553045743
+      "rekor_log_index": 4574126849
     },
     {
       "name": "katharsis-output-style",
       "content_hash": "sha256:7157a0f54f6e32a83aff218813f11a385c69e8f9e9d68a58d1bf74558e2d37f8",
-      "source_ref": "67f34c49235e41efbeb2cf177f726aac693e8543",
+      "source_ref": "89ebbdb535867facac74aa6f7f2f5aacb2b75f49",
       "rekor_log_id": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=",
-      "rekor_log_index": 4553045906
+      "rekor_log_index": 4574126873
     },
     {
       "name": "katharsis-styles",
       "content_hash": "sha256:1a9f672885bb75ad118e4147cdb89f6ec01bfd73efaa07931491a05dbd6ae86f",
-      "source_ref": "67f34c49235e41efbeb2cf177f726aac693e8543",
+      "source_ref": "89ebbdb535867facac74aa6f7f2f5aacb2b75f49",
       "rekor_log_id": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0=",
-      "rekor_log_index": 4553046061
+      "rekor_log_index": 4574126961
     }
   ],
   "revocations": []
