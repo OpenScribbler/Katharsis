@@ -41,7 +41,7 @@ The [real-path check](docs/release-check.md) ran in part on 2026-12-23 against C
 2.1.357, on the release branch with the version bump before the tag: a fresh session loaded the
 7,093-character style, and turn 1's prompt hook added only the model note. The reply stopped
 at a permission prompt, so the active-marker, stamp, consumed-state, miss, ledger, PATH, and
-permission rows were not run.
+permission rows were not run, and the `katharsis--v0.14.0` tag waits for an interactive run of them.
 
 ## [0.13.0] - 2026-11-19
 
