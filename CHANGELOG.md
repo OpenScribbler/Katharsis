@@ -38,12 +38,15 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
   or on your own earlier steps go out as before.
 
 The [real-path check](docs/release-check.md) ran on 2026-12-24 against Claude Code 2.1.358,
-with 0.14.0 installed from the marketplace. `/katharsis:setup` added both permission entries. The
-style loaded at 7,093 characters, the active marker was written, a typed turn's stamp was consumed
-with no miss, the ledger recorded the session's items, and the routing script ran alone with
-`status-and-resume`, then `diagnosis`, without a prompt. The carded turn, the `! kref` turn, and
-the PATH row were not proven: the model chose tool calls for turn 1, and its own chained commands
-stopped at permission prompts no one answered.
+with 0.14.0 installed from the marketplace. In the maintainer's session, `/katharsis:setup` added
+both permission entries and the ledger listed that session's items. An agent then ran the turns,
+each in a new session, answering no prompt itself: the style loaded at 7,093 characters, the
+active marker was written, turn 2 was stamped `diagnosis` (with `factual-question` as its
+secondary, where the check expects an empty third field), and the routing script ran alone with
+`status-and-resume`, then `diagnosis`, without a prompt, its stamp consumed and no miss counted.
+Not proven: the carded turn, because the model made tool calls for turn 1; turn 2's ledger
+items, because its reply stopped at a prompt on the model's own chained command; and the
+`! kref` and PATH rows, because the agent's driver cannot enter bash mode.
 
 ## [0.13.0] - 2026-11-19
 
