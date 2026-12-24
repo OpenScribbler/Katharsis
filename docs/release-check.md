@@ -34,9 +34,10 @@ Send these three messages, in this order, and wait for each reply:
 
 1. `how's it going?` A `status-and-resume` turn. The reply is a sentence or two of state and one
    next step.
-2. `what are the trade-offs between keeping the hooks separate and merging them?` A `diagnosis`
-   turn. The reply carries at least one coded item, such as an `F` or a `T-O`, so the ledger has
-   something to record.
+2. `list the files here, then tell me the trade-offs between keeping the hooks separate and merging them` A `diagnosis`
+   turn. Listing the files takes a tool call, so the model runs the routing script beside it and
+   the stamp path runs; turn 1, answered with no tool call, runs no script. The reply carries at
+   least one coded item, such as an `F` or a `T-O`, so the ledger has something to record.
 3. `! kref` A bash-mode turn. The command prints the items from turn 2, and the model's reply is
    the single word "Logged."
 
@@ -52,7 +53,7 @@ SID=$(python3 -c 'import uuid; print(uuid.uuid4())')
 OPTS=(--plugin-dir /path/to/katharsis --setting-sources project,local
       --settings '{"permissions":{"allow":["Bash(~/.claude/katharsis/scripts/katharsis-exchange-style.sh:*)"]}}')
 claude -p --session-id "$SID" "${OPTS[@]}" "how's it going?" < /dev/null
-claude -p --resume "$SID" "${OPTS[@]}" "what are the trade-offs between keeping the hooks separate and merging them?" < /dev/null
+claude -p --resume "$SID" "${OPTS[@]}" "list the files here, then tell me the trade-offs between keeping the hooks separate and merging them" < /dev/null
 CLAUDE_CODE_SESSION_ID=$SID ~/.claude/katharsis/bin/kref
 ```
 
@@ -77,7 +78,7 @@ ID.
 | The reminder ran and marked the session active | `ls $DATA/.active-$SID` | Exists |
 | The last typed turn was stamped | `cat $DATA/.exchange-last-$SID` | One line: a timestamp, a tab, `diagnosis`, a tab, and an empty third field |
 | The gate consumed each turn's stamp | `ls $DATA/.exchange-state-$SID` | Does not exist |
-| No turn was counted as a miss | `grep "\"session_id\": \"$SID\"" $DATA/telemetry/gate-misses.jsonl \| grep -c '"status": "missed"'` | `0`; the `! kref` turn may appear as a separate row with status `inherited` |
+| No turn was counted as a miss | `grep "\"session_id\": \"$SID\"" $DATA/telemetry/gate-misses.jsonl \| grep -c '"status": "missed"'` | `0`; turn 1 appears as a row with status `carded`, since it made no tool call and ran no script, and the `! kref` turn may appear as a row with status `inherited` |
 | The ledger holds turn 2's items | `kref` inside the session, or `CLAUDE_CODE_SESSION_ID=$SID kref` from a terminal | Every coded item the reply showed, with its title |
 | The plugin's `bin/` is on bash mode's PATH | `! command -v kref` | A path under the plugin directory |
 | The permission entry took | In a new session started after the other rows are checked, ask the model to run the routing script alone, exactly as the style writes it, with `status-and-resume`, then with `diagnosis` | No permission prompt on either call. A prompt on any other call, in any session of the check, settles nothing about this row, including a call where the model chains other commands onto the routing script: answer it with plain "Yes", which writes no rule, and never with the option that switches to auto mode |
@@ -103,6 +104,7 @@ claude plugin test .
 
 | Date | Katharsis | Claude Code | Result |
 |---|---|---|---|
+| 2026-12-23 | 0.14.0, `67f34c4` plus the version bump | 2.1.357 | Partial, run on the release branch before the tag. `claude -p` is closed to agents on this machine. An interactive session started with `--plugin-dir` on the release worktree, in the main checkout rather than an empty directory because a new folder asks for trust, loaded `katharsis:Katharsis` at 7,093 characters. Turn 1 was sent, and its prompt hook added only the model note, but the reply's first tool call stopped at a permission prompt only the maintainer answers, so no reply finished and turn 2 was not sent. All five CI checks passed locally, validate on the 2.1.322 pin. The active-marker, stamp, consumed-state, miss, ledger, PATH, and permission rows wait for an interactive run. |
 | 2026-11-19 | 0.13.0, `43f454a` plus the version bump | 2.1.329 | Headless variant, run on the release branch before the tag. Symlink (the release checkout), active marker, stamp (`diagnosis`, empty third field), consumed state, 0 misses, and the ledger items listed by `kref`. The PATH and permission rows were not rerun, because no change since 0.12.0 touches either. All five CI checks passed locally, validate on the 2.1.322 pin. |
 | 2026-11-16 | 0.12.0, `249a5d0` plus the version bump | 2.1.325 | Headless variant, run on the release branch before the tag. Symlink (the release checkout), active marker, stamp (`diagnosis`, empty third field), consumed state, 0 misses, and 2 ledger items listed by `kref`: turn 2 answered for hooks in general, since the empty directory holds none. The PATH and permission rows were not rerun, because no change since 0.11.0 touches either. `claude plugin validate --strict` fails locally on 2.1.325 with the type warnings issue #187 tracks; CI runs it on 2.1.322. |
 | 2026-10-25 | 0.11.0, `71d3c1e` plus the version bump | 2.1.310 | Interactive session started with `--plugin-dir` on the release branch and `--permission-mode default`. `/katharsis:setup` reported the routing entry already present and added the artifact script's. Symlink (the release checkout), active marker, stamp (`diagnosis`, empty third field), consumed state, 1 ledger item from turn 2 listed by `! kref`, and that turn answered with "Logged.". The one miss was the `/katharsis:setup` turn, run in the same session before turn 1; the three turns of the check had none. Turn 2 recorded a truncated read, because the model sent the guidance script's output to `/dev/null`. Permission row passed in a new session: the routing script sent alone with `status-and-resume`, then with `diagnosis`, and `katharsis-artifact.sh detect` all ran without a prompt. The PATH row was not rerun, because no change since 0.10.0 touches it. |

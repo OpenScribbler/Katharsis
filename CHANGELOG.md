@@ -7,6 +7,8 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
 ### Changed
 
 - Katharsis now costs about 80% less of your usage to run. A replay of two months of this
@@ -34,6 +36,12 @@ section this file carries. Tests, CI, and repo housekeeping are not listed.
   lands, such as a command a coming release adds, now waits for the reply that reports that work
   done, instead of going out beside the next actions it depends on. Steps that wait on a reviewer
   or on your own earlier steps go out as before.
+
+The [real-path check](docs/release-check.md) ran in part on 2026-12-23 against Claude Code
+2.1.357, on the release branch with the version bump before the tag: a fresh session loaded the
+7,093-character style, and turn 1's prompt hook added only the model note. The reply stopped
+at a permission prompt, so the active-marker, stamp, consumed-state, miss, ledger, PATH, and
+permission rows were not run, and the `katharsis--v0.14.0` tag waits for an interactive run of them.
 
 ## [0.13.0] - 2026-11-19
 
@@ -838,7 +846,8 @@ headless, after the tag. The hook and ledger rows passed; the two bash-mode rows
 - A reversible install: every write lands in `.katharsis-install.json`, and
   `scripts/uninstall-rules.sh` and `scripts/settings-edit.sh` reverse only what it records.
 
-[Unreleased]: https://github.com/OpenScribbler/Katharsis/compare/katharsis--v0.13.0...HEAD
+[Unreleased]: https://github.com/OpenScribbler/Katharsis/compare/katharsis--v0.14.0...HEAD
+[0.14.0]: https://github.com/OpenScribbler/Katharsis/releases/tag/katharsis--v0.14.0
 [0.13.0]: https://github.com/OpenScribbler/Katharsis/releases/tag/katharsis--v0.13.0
 [0.12.0]: https://github.com/OpenScribbler/Katharsis/releases/tag/katharsis--v0.12.0
 [0.11.0]: https://github.com/OpenScribbler/Katharsis/releases/tag/katharsis--v0.11.0
