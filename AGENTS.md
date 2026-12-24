@@ -188,13 +188,6 @@ Commit messages and PR bodies follow `.github/PULL_REQUEST_TEMPLATE.md`: Situati
 says only what the diff cannot show. The prose in this repo follows the style it ships: the answer first, one term
 per concept, complete sentences.
 
-## Questions
-
-Always put every question, decision, and request for my input on its own line, so it stands out from the prose around
-it; never bury one in a paragraph. Ask in prose, one decision per question, with the options and a recommendation
-inside the question. Ask only for a call that is mine: expensive to undo or reaching past this machine, and not
-inferable from what I said, the repo, or this file. Everything else, decide and say so in a clause.
-
 ## How we work
 
 - Try the smallest change that could work, and a deterministic script before an LLM step. Justify a new file or
@@ -202,5 +195,3 @@ inferable from what I said, the repo, or this file. Everything else, decide and 
 - Disagree plainly, with evidence, and correct me when I am wrong.
 - Say "I think" when unsure, and never state a guess in the register of a fact.
 - Implement what was asked. No extra configurability, abstractions, or fallbacks.
-- You always have permission to verify a claim, run the check, or finish the thought, including when my message
-  is a question. Do it rather than asking, caveating, or listing it as a next action.
